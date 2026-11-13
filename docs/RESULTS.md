@@ -11,7 +11,7 @@ Evaluation performed using `src/eval/run_eval.py` on the held-out 100-query test
 
 | Model | Prompting | Exec. Accuracy (%) | Valid SQL (%) | p95 Latency (ms) | Cost / 1k queries |
 |---|---|---|---|---|---|
-| **MockBackend** | zero-shot | 2.0% | 100.0% | 0.1 ms | $0.00 |
+| **MockBackend** | zero-shot | 0.0% | 100.0% | 0.1 ms | $0.00 |
 | **AWS Bedrock** (Claude 3.5 Sonnet) | zero-shot | *Pending AWS Run* | *Pending AWS Run* | *Pending AWS Run* | ~$3.00 |
 | **AWS Bedrock** (Claude 3.5 Sonnet) | few-shot (5-shot) | *Pending AWS Run* | *Pending AWS Run* | *Pending AWS Run* | ~$4.50 |
 | **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
@@ -26,11 +26,11 @@ Evaluation performed using `src/eval/run_eval.py` on the held-out 100-query test
 
 | Difficulty | Total Queries | Correct | Execution Accuracy (%) |
 |---|---|---|---|
-| **Easy** (simple filter, select, count) | 20 | 2 | 10.0% |
+| **Easy** (simple filter, select, count) | 20 | 0 | 0.0% |
 | **Medium** (joins, group by, top-n) | 30 | 0 | 0.0% |
 | **Hard** (subqueries, window functions, CTEs) | 30 | 0 | 0.0% |
 | **Edge / Unanswerable** | 20 | 0 | 0.0% |
-| **Overall Total** | **100** | **2** | **2.0%** |
+| **Overall Total** | **100** | **0** | **0.0%** |
 
 ---
 
