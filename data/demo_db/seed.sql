@@ -144,7 +144,12 @@ INSERT INTO actor (first_name, last_name) VALUES
     ('Tyler',    'Hall'),       -- 27
     ('Grace',    'Allen'),      -- 28
     ('Logan',    'Young'),      -- 29
-    ('Zoe',      'King');       -- 30
+    ('Zoe',      'King'),       -- 30
+    ('Penelope', 'Guiness'),     -- 31  (featured in Alien Center)
+    ('Vivian',  'Okafor'),    -- 32  (no film credits — used by "never appeared" test)
+    ('Hassan',  'Al-Mansour'),-- 33  (no film credits)
+    ('Lena',    'Petrova'),   -- 34  (no film credits)
+    ('Tomás',   'Ribeiro');   -- 35  (no film credits)
 
 -- ============================================================
 -- film (50 rows)  — language_id=1 (English)
@@ -159,8 +164,8 @@ INSERT INTO film (title, description, release_year, language_id, rental_rate, le
     ('Crimson Shores',          'A coastal town is haunted by the ghost of a fisherman lost at sea.',                          2006, 1, 2.99, 112, 'PG'),
     ('The Jazz Heist',          'Three musicians plan the most elaborate bank robbery ever conceived.',                        2011, 1, 4.99, 125, 'PG-13'),
     ('Desert Mirage',           'Soldiers stranded in the Sahara discover an ancient buried city.',                           2009, 1, 3.99, 138, 'PG-13'),
-    ('Polar Express',           'A child embarks on a magical train ride to the North Pole on Christmas Eve.',                2000, 1, 0.99,  95, 'G'),
-    ('Echoes of Tomorrow',      'A scientist invents a device that shows glimpses of the future, with dire consequences.',    2016, 1, 7.99, 160, 'PG-13'),
+    ('Alien Center',            'A xenomorph stalks the crew of a deep-space mining vessel.',                               2000, 1, 0.99,  96, 'PG-13'),
+    ('Echoes of Tomorrow',      'A scientist invents a device that shows glimpses of the future, with dire consequences.',    2016, 1, 0.99,  96, 'PG-13'),
     ('Midnight Carnival',       'A travelling carnival arrives at a small town, bringing dark secrets with it.',               2007, 1, 2.99, 108, 'R'),
     ('Sapphire Sky',            'A young painter finds her greatest muse in a haunted lighthouse.',                           2013, 1, 3.99,  90, 'PG'),
     ('Thunder Road',            'A reckless trucker races across America to deliver a vital organ in time.',                   2004, 1, 1.99, 102, 'PG-13'),
@@ -199,7 +204,13 @@ INSERT INTO film (title, description, release_year, language_id, rental_rate, le
     ('The Mapmaker',            'A cartographer in the 1500s charts territories never before recorded by Europeans.',         2003, 1, 1.99, 122, 'PG'),
     ('Lucky Strike',            'A down-on-his-luck lottery winner discovers the prize is cursed.',                           2013, 1, 4.99, 100, 'PG-13'),
     ('Crimson Tide Rising',     'A journalist exposes corruption in a small-town police department.',                          2020, 1, 9.99, 135, 'R'),
-    ('The Artisan',             'A master glassblower passes his craft to an unlikely apprentice in Venice.',                  2007, 1, 3.99, 110, 'PG');
+    ('The Artisan',             'A master glassblower passes his craft to an unlikely apprentice in Venice.',                  2007, 1, 3.99, 110, 'PG'),
+    -- films 51-55: stocked only at store 1 (used by the "available in store 1 but not store 2" test)
+    ('Midnight at the Marina',  'A night watchman uncovers a smuggling ring operating out of the city marina.',                2018, 1, 5.99, 120, 'PG-13'),
+    ('The Paper Boat',          'A widowed boatman teaches an orphaned child to read the tides of life.',                       2014, 1, 3.99, 100, 'PG'),
+    ('Salt and Cedar',          'A shipwright rebuilds a damaged vessel and the community it belongs to.',                      2019, 1, 6.99, 130, 'PG'),
+    ('Tidefall',                'A coastal village is cut off by an unprecedented storm surge.',                                2021, 1, 4.99, 115, 'PG-13'),
+    ('The Lantern Keeper',      'A keeper of a remote lighthouse confronts a long-buried family secret.',                     2016, 1, 2.99,  92, 'R');
 
 -- ============================================================
 -- film_category  (each film gets 1-2 categories)
@@ -257,7 +268,12 @@ INSERT INTO film_category (film_id, category_id) VALUES
     (47,  4), (47,  9),   -- The Mapmaker: Classics, Foreign
     (48,  5),             -- Lucky Strike: Comedy
     (49,  1),             -- Crimson Tide Rising: Action
-    (50,  7), (50,  9);   -- The Artisan: Drama, Foreign
+    (50,  7), (50,  9),   -- The Artisan: Drama, Foreign
+    (51, 16), (51,  7),   -- Midnight at the Marina: Travel, Drama
+    (52,  7),             -- The Paper Boat: Drama
+    (53, 16), (53, 11),   -- Salt and Cedar: Travel, Horror
+    (54,  7), (54,  4),   -- Tidefall: Drama, Classics
+    (55, 11), (55, 12);   -- The Lantern Keeper: Horror, Music
 
 -- ============================================================
 -- film_actor (mix of 2-5 actors per film)
@@ -312,7 +328,8 @@ INSERT INTO film_actor (actor_id, film_id) VALUES
     (7, 47),(15, 47),(21, 47),(28, 47),
     (8, 48),(14, 48),(26, 48),
     (9, 49),(11, 49),(18, 49),(23, 49),(30, 49),
-    (10, 50),(16, 50),(22, 50),(27, 50);
+    (10, 50),(16, 50),(22, 50),(27, 50),
+    (31, 10);   -- Penelope Guiness in Alien Center
 
 -- ============================================================
 -- store (2 rows) — manager_staff_id=NULL initially
@@ -366,7 +383,11 @@ INSERT INTO customer (store_id, first_name, last_name, email, address_id, active
     (1, 'Andrew',   'King',      'andrew.king@example.com',         5,  true),
     (2, 'Kimberly', 'Wright',    'kimberly.wright@example.com',     6,  false),
     (1, 'Joshua',   'Scott',     'joshua.scott@example.com',        7,  true),
-    (2, 'Donna',    'Green',     'donna.green@example.com',         8,  false);
+    (2, 'Donna',    'Green',     'donna.green@example.com',         8,  false),
+    -- Customers 31-33: have rentals but NO payments (for q052 test)
+    (1, 'Victor',   'Morrison',  'victor.morrison@example.com',      9,  true),
+    (2, 'Grace',    'Thompson',  'grace.thompson@example.com',      10,  true),
+    (1, 'Samuel',   'Davis',     'samuel.davis@example.com',        11,  true);
 
 -- ============================================================
 -- inventory (100 rows) — film_id 1-50, store_id 1 or 2
@@ -392,6 +413,15 @@ INSERT INTO inventory (film_id, store_id) VALUES
     (43,2),(44,1),(44,2),(45,1),(45,2),
     (46,1),(46,2),(47,1),(47,2),(48,1),
     (48,2),(49,1),(49,2),(50,1),(50,2);
+
+-- Extra copies at store 1 (so some films have >2 copies there)
+-- film_id 1,2,3,4,5 each get 2 more copies at store 1
+INSERT INTO inventory (film_id, store_id) VALUES
+    (1,1),(1,1),(2,1),(2,1),(3,1),(3,1),(4,1),(4,1),(5,1),(5,1);
+
+-- Films available at store 1 but NOT at store 2 (films 51-55 exist only at store 1)
+INSERT INTO inventory (film_id, store_id) VALUES
+    (51,1),(52,1),(53,1),(54,1),(55,1);
 
 -- ============================================================
 -- rental (200 rows)
@@ -605,6 +635,29 @@ INSERT INTO rental (rental_date, inventory_id, customer_id, return_date, staff_i
     ('2006-02-22 14:00:00',  4, 24, NULL,                   2),
     ('2006-02-23 09:00:00',  5, 25, NULL,                   1),
     ('2006-02-23 12:30:00',  6, 26, NULL,                   2);
+
+-- ============================================================
+-- Extra unpaid rentals (q052: "customers who rented but never paid")
+-- rental_id 207-216, for customers 1-10, no matching payment row.
+-- ============================================================
+INSERT INTO rental (rental_date, inventory_id, customer_id, return_date, staff_id) VALUES
+    ('2006-03-01 09:00:00',  1,  1, NULL, 1),
+    ('2006-03-02 10:00:00',  2,  2, NULL, 2),
+    ('2006-03-03 11:00:00',  3,  3, NULL, 1),
+    ('2006-03-04 12:00:00',  4,  4, NULL, 2),
+    ('2006-03-05 13:00:00',  5,  5, NULL, 1),
+    ('2006-03-06 14:00:00',  6,  6, NULL, 2),
+    ('2006-03-07 15:00:00',  7,  7, NULL, 1),
+    ('2006-03-08 16:00:00',  8,  8, NULL, 2),
+    ('2006-03-09 17:00:00',  9,  9, NULL, 1),
+    ('2006-03-10 18:00:00', 10, 10, NULL, 2);
+
+-- Additional customers 31-33 who ONLY have unpaid rentals (no payment rows at all)
+-- These will be customer_ids 31, 32, 33
+INSERT INTO rental (rental_date, inventory_id, customer_id, return_date, staff_id) VALUES
+    ('2006-04-01 10:00:00', 11, 31, NULL, 1),
+    ('2006-04-02 11:00:00', 12, 32, NULL, 2),
+    ('2006-04-03 12:00:00', 13, 33, NULL, 1);
 
 -- ============================================================
 -- payment (180 rows) — for rentals 1-180 (which all have return_date)

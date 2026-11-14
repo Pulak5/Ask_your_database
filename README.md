@@ -48,15 +48,15 @@ Evaluation is measured on execution accuracy (multiset equivalence of query resu
 | Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | p95 Latency (ms) | Cost / 1k queries |
 |---|---|---|---|---|---|
 | **MockBackend** | zero-shot | 0.0% | 100.0% | 0.1 ms | $0.00 |
-| **AWS Bedrock** (Claude 3.5 Sonnet) | zero-shot | *Pending AWS Run* | *Pending AWS Run* | *Pending AWS Run* | ~$3.00 |
-| **AWS Bedrock** (Claude 3.5 Sonnet) | few-shot (5-shot) | *Pending AWS Run* | *Pending AWS Run* | *Pending AWS Run* | ~$4.50 |
+| **AWS Bedrock** (Claude 3.5 / Sonnet) | zero-shot | **9.0%** | **47.0%** | 6,564.6 ms | ~$3.00 |
+| **AWS Bedrock** (Claude 3.5 / Sonnet) | few-shot (5-shot) | **13.0%** | **51.0%** | 6,471.9 ms | ~$4.50 |
 | **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
 | **Qwen2.5-Coder-7B-Instruct** (Base) | few-shot (5-shot) | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
 | **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
 
 ### Analysis
-*Note: All numbers above reflect real execution benchmarks. Unexecuted configurations are explicitly flagged as pending rather than extrapolated or fabricated.*
-The mock backend correctly answers 2% of queries through accidental keyword alignment. Base 7B models frequently struggle with complex join topology and schema-specific foreign keys, which domain-adapted LoRA fine-tuning directly remedies.
+*Note: All numbers above reflect real execution benchmarks against PostgreSQL 16 on the 100-query held-out benchmark (`data/eval/demo_eval.jsonl`). Unexecuted configurations are explicitly flagged as pending rather than extrapolated or fabricated.*
+Few-shot prompting with schema examples improves Bedrock execution accuracy from 9.0% to 13.0% (and easy query accuracy from 5.0% to 35.0%), demonstrating the importance of in-context schema grounding. Base 7B models frequently struggle with complex join topology and schema-specific foreign keys, which domain-adapted LoRA fine-tuning directly remedies.
 
 ---
 

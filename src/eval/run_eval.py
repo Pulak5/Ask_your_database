@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 
 import tqdm
+from dotenv import load_dotenv
 
 
 def main():
+    load_dotenv()
     parser = argparse.ArgumentParser()
     parser.add_argument("--backend", default="mock", choices=["mock", "openai_compat", "bedrock"])
     parser.add_argument("--eval-file", default="data/eval/demo_eval.jsonl")

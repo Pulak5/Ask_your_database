@@ -32,36 +32,65 @@ class BedrockBackend(LLMBackend):
         region: str | None = None,
     ) -> None:
         self._model_id = model_id or os.getenv(
-            "BEDROCK_MODEL_ID", "anthropic.claude-3-5-sonnet-20240620-v1:0"
+            "BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-6"
         )
         self._region = region or os.getenv("AWS_REGION", "us-east-1")
         self._client: Any = boto3.client("bedrock-runtime", region_name=self._region)
 
     def generate_sql(self, prompt: str) -> LLMResponse:
-        body = json.dumps(
-            {
-                "anthropic_version": "bedrock-2023-05-31",
-                "max_tokens": 512,
-                "messages": [{"role": "user", "content": prompt}],
-            }
-        )
+        """Generate SQL using Bedrock.
+
+        Tries the Converse API first (required by newer Claude 4.x/5.x models),
+        then falls back to the legacy invokeModel API for older model versions.
+        """
         t0 = time.perf_counter()
+        raw_text = ""
+        usage: dict[str, Any] = {}
+        last_error: Exception | None = None
+
+        # --- Attempt 1: Converse API (newer models) ---
         try:
-            response = self._client.invoke_model(
+            response = self._client.converse(
                 modelId=self._model_id,
-                contentType="application/json",
-                accept="application/json",
-                body=body,
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+                inferenceConfig={"maxTokens": 512, "temperature": 0.0},
             )
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            raw_text = response["output"]["message"]["content"][0]["text"]
+            usage = response.get("usage", {})
         except botocore.exceptions.ClientError as exc:
-            raise RuntimeError(f"Bedrock ClientError: {exc}") from exc
-        latency_ms = (time.perf_counter() - t0) * 1000.0
+            last_error = exc
+            # Fall through to invokeModel below
+        except Exception as exc:
+            last_error = exc
 
-        response_body = json.loads(response["body"].read())
-        raw_text: str = response_body["content"][0]["text"]
+        # --- Attempt 2: Legacy invokeModel API ---
+        if not raw_text:
+            body = json.dumps(
+                {
+                    "anthropic_version": "bedrock-2023-05-31",
+                    "max_tokens": 512,
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+            )
+            try:
+                response = self._client.invoke_model(
+                    modelId=self._model_id,
+                    contentType="application/json",
+                    accept="application/json",
+                    body=body,
+                )
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                response_body = json.loads(response["body"].read())
+                raw_text = response_body["content"][0]["text"]
+                usage = response_body.get("usage", {})
+            except botocore.exceptions.ClientError as exc:
+                last_error = exc
+
+        if last_error is not None and not raw_text:
+            raise RuntimeError(f"Bedrock ClientError: {last_error}") from last_error
+
         sql = _strip_fences(raw_text)
-        usage = response_body.get("usage", {})
-
         return LLMResponse(
             sql=sql,
             raw_response=raw_text,

@@ -38,6 +38,7 @@ venv.bak/
 .pytest_cache/
 .coverage
 htmlcov/
+.pgdata/
 
 # Outputs & Results
 outputs/

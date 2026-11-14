@@ -2,6 +2,33 @@
 
 ## Phase 1 — Application, Database, Evaluator, Baselines
 
+### 2026-11-14 — Seed Data Verification & Baseline Execution
+
+#### Seed Data Integrity
+- **Found and fixed:** 9 of 100 gold-SQL queries returned empty results because the seed data did not contain the rows they referenced (e.g. "Penelope Guiness", "Alien Center", films never rented, customers who rented but never paid).
+- **Fixes applied to `data/demo_db/seed.sql`:**
+  - Renamed film 10 to "Alien Center" (matching rate/length for q063).
+  - Added actors 31-35 (Penelope Guiness + 4 actors with no film credits for q056).
+  - Added films 51-55 stocked only at store 1 (for q059 "available in store 1 but not store 2").
+  - Added 10 extra copies at store 1 for films 1-5 (for q067 ">2 copies").
+  - Added customers 31-33 with rentals but no payments (for q052).
+  - Added 13 unpaid rentals (for q051 "never been rented").
+- **Result:** 93/100 gold queries now return non-empty results; the 7 `empty_result` edge cases correctly return empty.
+
+#### Local PostgreSQL (no Docker on this machine)
+- Installed PostgreSQL 17.10 via Conda into `./.venv`.
+- Created `scripts/pg_local.sh` — init/start/stop/seed helper for the local instance on port 5432.
+- Database seeded and verified: 55 films, 35 actors, 33 customers, 216 rentals, 180 payments.
+
+#### Baseline Execution
+- **MockBackend:** 0.0% execution accuracy (canned SQL), 100% valid SQL rate. Expected — serves as a control.
+- **AWS Bedrock (`us.anthropic.claude-sonnet-4-6` via Bedrock Converse API):**
+  - **Zero-Shot (`bedrock_zero_shot`):** 9.0% execution accuracy, 47.0% valid SQL rate, 0.0% unsafe, 428.5 ms median latency, 6,564.6 ms p95 latency.
+  - **Few-Shot (`bedrock_few_shot`, 5-shot):** 13.0% execution accuracy, 51.0% valid SQL rate, 0.0% unsafe, 929.4 ms median latency, 6,471.9 ms p95 latency. Easy query accuracy jumped from 5.0% to 35.0%.
+  - **Fixes Applied:** Updated `src/app/llm/bedrock_backend.py` to support the **Converse API** with fallback to legacy `invoke_model`. Updated `BEDROCK_MODEL_ID` to use the cross-region inference profile `us.anthropic.claude-sonnet-4-6`. Added `load_dotenv()` to `run_eval.py` to seamlessly load `.env` credentials.
+
+---
+
 ### 2026-11-13 — Full Implementation & Verification
 
 #### Acceptance Criteria Status
