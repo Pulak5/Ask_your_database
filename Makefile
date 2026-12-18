@@ -1,4 +1,4 @@
-.PHONY: env up down test lint eval train serve deploy-aws destroy-aws clean
+.PHONY: env up down test lint eval train serve clean
 
 ENV ?= .venv
 PY := $(ENV)/bin/python
@@ -31,12 +31,6 @@ train:
 
 serve:
 	bash src/serving/serve_vllm.sh
-
-deploy-aws:
-	cd infra/terraform && terraform apply -auto-approve
-
-destroy-aws:
-	cd infra/terraform && terraform destroy -auto-approve
 
 clean:
 	rm -rf results outputs build *.egg-info

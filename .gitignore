@@ -24,6 +24,7 @@ MANIFEST
 
 # Virtual environments
 .venv/
+dataenv/
 env/
 venv/
 ENV/
@@ -58,4 +59,7 @@ wandb/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Personal project planning
+/plan.md
 

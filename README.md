@@ -1,11 +1,10 @@
-# Ask Your Database 🔍 (Fine-tuned Text-to-SQL Analytics Assistant)
+# QueryIQ (Natural-Language Database Assistant)
 
-[![CI](https://github.com/YOUR_GITHUB_USER/ask-your-database/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_GITHUB_USER/ask-your-database/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.11](https://img.shields.io/badge/Python-3.11-green.svg)](https://www.python.org/)
 [![PostgreSQL: 16](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
 
-An enterprise-grade, end-to-end Text-to-SQL system that translates natural language business questions into safe, optimized PostgreSQL queries. Includes real-time schema introspection, AST-based defense-in-depth safety guards, execution accuracy benchmarking against a 100-query held-out evaluation set, and fine-tuning pipelines for open-weights models (`Qwen/Qwen2.5-Coder-7B-Instruct`).
+QueryIQ translates natural-language business questions into read-only PostgreSQL queries, then presents the results as tables and charts. The current application uses a configured database connection; user-managed connection setup is planned. It includes schema introspection, SQL safety checks, evaluation tooling, and a fine-tuning pipeline for open-weights models (`Qwen/Qwen2.5-Coder-7B-Instruct`).
 
 ---
 
@@ -23,7 +22,7 @@ flowchart TD
         subgraph Backends ["Pluggable Backends"]
             MockB["MockBackend\n(CI / Testing)"]
             VLLMB["OpenAICompatBackend\n(vLLM Server)"]
-            BedrockB["BedrockBackend\n(AWS Bedrock Claude)"]
+            BedrockB["Optional BedrockBackend\n(AWS Bedrock)"]
         end
         
         LLMDispatcher --> MockB
@@ -43,20 +42,19 @@ flowchart TD
 
 ## 2. Quantitative Evaluation Results
 
-Evaluation is measured on execution accuracy (multiset equivalence of query results) against our held-out 100-query evaluation set (`data/eval/demo_eval.jsonl`) using the Pagila schema.
+Evaluation is measured on execution accuracy (result-set equivalence) against the 100-query set in `data/eval/demo_eval.jsonl` using the Pagila schema. Difficulty labels are 20 easy, 30 medium, and 50 hard; 20 edge/unanswerable cases are separately tagged within the hard group.
 
-| Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | p95 Latency (ms) | Cost / 1k queries |
+| Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | Guard-blocked (%) | p95 Latency (ms) |
 |---|---|---|---|---|---|
-| **MockBackend** | zero-shot | 0.0% | 100.0% | 0.1 ms | $0.00 |
-| **AWS Bedrock** (Claude 3.5 / Sonnet) | zero-shot | **9.0%** | **47.0%** | 6,564.6 ms | ~$3.00 |
-| **AWS Bedrock** (Claude 3.5 / Sonnet) | few-shot (5-shot) | **13.0%** | **51.0%** | 6,471.9 ms | ~$4.50 |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | few-shot (5-shot) | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
-| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | *Pending GPU Run* | *Pending GPU Run* | *Pending GPU Run* | $0.00 (Self-hosted) |
+| **MockBackend** | zero-shot | 0.0% | 100.0% | 0.0% | 0.1 ms |
+| **Bedrock connector** (historical run; model/config not recorded in result files) | zero-shot | **40.0%** | **88.0%** | **3.0%** | 8,956.5 ms |
+| **Bedrock connector** (historical run; 5-shot) | few-shot | **13.0%** | **51.0%** | **0.0%** | 6,471.9 ms |
+| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | *Pending run* | *Pending run* | *Pending run* | *Pending run* |
+| **Qwen2.5-Coder-7B-Instruct** (Base) | few-shot (5-shot) | *Pending run* | *Pending run* | *Pending run* | *Pending run* |
+| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | *Pending Kaggle run* | *Pending Kaggle run* | *Pending Kaggle run* | *Pending Kaggle run* |
 
 ### Analysis
-*Note: All numbers above reflect real execution benchmarks against PostgreSQL 16 on the 100-query held-out benchmark (`data/eval/demo_eval.jsonl`). Unexecuted configurations are explicitly flagged as pending rather than extrapolated or fabricated.*
-Few-shot prompting with schema examples improves Bedrock execution accuracy from 9.0% to 13.0% (and easy query accuracy from 5.0% to 35.0%), demonstrating the importance of in-context schema grounding. Base 7B models frequently struggle with complex join topology and schema-specific foreign keys, which domain-adapted LoRA fine-tuning directly remedies.
+*Source: checked-in `results/*/metrics.json` and prediction files. Valid SQL means the evaluator successfully executed the query; guard-blocked means the SQL guard rejected a generated query before execution. The result files do not record model ID, exact prompt version, or cost, so these results are historical measurements and should not be treated as a controlled model comparison. The previous docs contained conflicting Bedrock figures and unsupported cost estimates; those have been removed pending provenance verification.*
 
 ---
 
@@ -76,9 +74,7 @@ The application implements defense-in-depth security before any generated query 
 ## 4. Quick Start (Local Docker Compose)
 
 ```bash
-# 1. Clone the repository and configure environment
-git clone https://github.com/YOUR_GITHUB_USER/ask-your-database.git
-cd ask-your-database
+# 1. From the project folder, configure environment
 cp .env.example .env
 
 # 2. Build and start services (PostgreSQL, FastAPI, Streamlit)
@@ -111,7 +107,7 @@ python -m src.eval.run_eval --backend mock --run-name baseline_mock
 # Evaluate with vLLM OpenAI-compatible endpoint
 python -m src.eval.run_eval --backend openai_compat --run-name qwen_base_zeroshot
 
-# Evaluate with AWS Bedrock
+# Optional: evaluate with the Bedrock connector (requires AWS account access and may incur charges)
 python -m src.eval.run_eval --backend bedrock --run-name bedrock_claude_zeroshot
 ```
 
@@ -137,18 +133,9 @@ bash src/serving/serve_vllm.sh
 
 ---
 
-## 7. Infrastructure as Code (AWS Deployment)
+## 7. Optional Bedrock Connector
 
-Terraform configurations are located in `infra/terraform/`:
-- **RDS PostgreSQL 16:** Private subnet deployment with locked-down security groups.
-- **EC2 Instance:** Running containerized FastAPI and Streamlit services with IAM role for Bedrock.
-- Commands:
-  ```bash
-  make deploy-aws   # Runs terraform init & apply
-  make destroy-aws  # Destroys provisioned cloud resources
-  ```
-
----
+The code includes an AWS Bedrock LLM connector for users who already have Bedrock access. It is optional; the app and database can be run locally without AWS. Configure credentials using the environment or AWS's standard local credential setup. Model access and inference may incur charges. No AWS hosting or infrastructure deployment workflow is included.
 
 ## 8. Limitations & Ethical Considerations
 
