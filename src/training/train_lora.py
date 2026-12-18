@@ -28,16 +28,6 @@ def load_config(config_path: str) -> dict:
         return yaml.safe_load(f)
 
 
-def build_formatting_func(tokenizer):
-    """Return a formatting function that extracts the completion portion."""
-    def formatting_func(examples):
-        outputs = []
-        for prompt, completion in zip(examples["prompt"], examples["completion"]):
-            outputs.append(prompt + completion)
-        return outputs
-    return formatting_func
-
-
 def main():
     parser = argparse.ArgumentParser(description="LoRA fine-tuning for text-to-SQL.")
     parser.add_argument("--config", default="src/training/configs/lora_config.yaml")
@@ -72,9 +62,8 @@ def main():
         AutoModelForCausalLM,
         AutoTokenizer,
         BitsAndBytesConfig,
-        TrainingArguments,
     )
-    from trl import DataCollatorForCompletionOnlyLM, SFTTrainer
+    from trl import SFTConfig, SFTTrainer
 
     print(f"Loading tokenizer from {model_name}...")
     tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
@@ -106,7 +95,7 @@ def main():
 
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        torch_dtype=dtype,
+        dtype=dtype,
         device_map="auto",
         quantization_config=quantization_config,
         trust_remote_code=True,
@@ -139,18 +128,9 @@ def main():
         },
     )
 
-    # DataCollator: train only on completions
-    # The response template marks the beginning of the SQL completion
-    response_template = "### SQL:\n"
-    collator = DataCollatorForCompletionOnlyLM(
-        response_template=response_template,
-        tokenizer=tokenizer,
-    )
-
-    formatting_func = build_formatting_func(tokenizer)
-
-    # Training arguments
-    training_args = TrainingArguments(
+    # TRL prompt-completion datasets apply loss to completion tokens by default;
+    # keep it explicit so the question/schema prompt is context only.
+    training_args = SFTConfig(
         output_dir=output_dir,
         num_train_epochs=train_cfg["num_epochs"],
         per_device_train_batch_size=train_cfg["per_device_train_batch_size"],
@@ -165,7 +145,7 @@ def main():
         logging_steps=train_cfg["logging_steps"],
         save_steps=train_cfg["save_steps"],
         eval_steps=train_cfg["eval_steps"],
-        evaluation_strategy="steps",
+        eval_strategy="steps",
         save_strategy="steps",
         load_best_model_at_end=True,
         metric_for_best_model="eval_loss",
@@ -174,6 +154,9 @@ def main():
         run_name=f"text2sql-lora-{Path(output_dir).name}",
         seed=train_cfg.get("seed", 42),
         dataloader_pin_memory=True,
+        max_length=train_cfg["max_length"],
+        completion_only_loss=True,
+        packing=False,
     )
 
     # Trainer
@@ -183,10 +166,7 @@ def main():
         train_dataset=dataset["train"],
         eval_dataset=dataset["validation"],
         peft_config=peft_config,
-        formatting_func=formatting_func,
-        data_collator=collator,
-        max_seq_length=train_cfg["max_length"],
-        tokenizer=tokenizer,
+        processing_class=tokenizer,
     )
 
     print("Starting training...")

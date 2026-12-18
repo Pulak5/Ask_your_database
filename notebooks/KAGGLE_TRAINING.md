@@ -2,7 +2,7 @@
 
 Open `queryiq_kaggle_lora.ipynb` in Kaggle (upload it or publish it from the repository). In Notebook Settings, enable Internet and select an available GPU. Run all cells from top to bottom.
 
-The dependency cell pins NumPy 2.1.3 because the Kaggle Python 3.13 image and its preinstalled JAX stack require NumPy 2.x. It also disables optional TensorFlow/Flax imports because this trainer uses PyTorch only. After changing dependency versions, restart the Kaggle session and rerun from the beginning.
+The dependency cell pins a mutually compatible Hugging Face training stack and NumPy 2.1.3 for Kaggle's Python 3.13 image. It also disables optional TensorFlow/Flax imports because this trainer uses PyTorch only. After installation, restart the Kaggle session and rerun from the beginning. The package versions match the `[project.optional-dependencies].training` set in `pyproject.toml` (PyTorch itself is supplied by Kaggle).
 
 The notebook clones `https://github.com/Pulak5/Ask_your_database`. Push the latest Kaggle-ready project changes first. If the repository is private or clone access is unavailable, upload the project as a Kaggle Dataset and update `PROJECT_DIR` in the notebook to its `/kaggle/input/<dataset-name>` location.
 
