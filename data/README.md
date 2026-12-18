@@ -14,22 +14,22 @@
 | `address` | 30 | Physical addresses for customers, staff, and stores |
 | `language` | 5 | Spoken languages for films |
 | `category` | 16 | Film genres (Action, Comedy, Sci-Fi, Drama, etc.) |
-| `film` | 50 | Film catalog: rental rates, replacement costs, ratings, lengths |
+| `film` | 55 | Film catalog: rental rates, replacement costs, ratings, lengths |
 | `film_category` | 65 | Many-to-many junction between films and categories |
-| `actor` | 30 | Film actors |
+| `actor` | 35 | Film actors |
 | `film_actor` | 110 | Many-to-many junction between films and actors |
 | `store` | 2 | Physical retail rental store locations |
 | `staff` | 2 | Store managers and cashiers |
-| `customer` | 30 | Registered store customers |
+| `customer` | 33 | Registered store customers |
 | `inventory` | 100 | Physical copies of films present in specific stores |
-| `rental` | 200 | Rental transactions tracking checkout and return dates |
+| `rental` | 216 | Rental transactions tracking checkout and return dates |
 | `payment` | 180 | Monetary transactions linked to customers and rentals |
 
 ## Evaluation Dataset (`data/eval/demo_eval.jsonl`)
 - **Size:** 100 rigorously constructed, held-out question/SQL pairs.
-- **Difficulty distribution:** 20 Easy, 30 Medium, 30 Hard, 20 Edge/Unanswerable.
+- **Difficulty distribution:** 20 Easy, 30 Medium, 50 Hard by the `difficulty` field. Twenty edge/unanswerable examples are separately tagged within the hard group.
 - **Isolation Policy:** Held-out test set; strictly segregated from any training corpus.
-- **Validation:** Every answerable gold query executes against the demo database and returns verified non-empty result sets.
+- **Validation:** Gold queries are intended to execute against the demo database; some edge cases intentionally return empty results. See `docs/PROGRESS.md` for the recorded seed-data verification.
 
 ## Training Dataset (`data/train/`)
 - **Generation:** Synthesized via `src/training/prepare_data.py`.

@@ -1,0 +1,602 @@
+[
+  {
+    "id": "q001",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT title FROM film",
+    "gold_sql": "SELECT title FROM film ORDER BY title",
+    "prows": [
+      {
+        "title": "Galactic Odyssey"
+      },
+      {
+        "title": "Shadow of the Tiger"
+      },
+      {
+        "title": "Whispers in the Wind"
+      },
+      {
+        "title": "Iron Fist Rising"
+      },
+      {
+        "title": "The Last Garden"
+      }
+    ],
+    "grows": [
+      {
+        "title": "Autumn Leaves"
+      },
+      {
+        "title": "Barefoot in the Rain"
+      },
+      {
+        "title": "Broken Compass"
+      },
+      {
+        "title": "Carnival of Souls"
+      },
+      {
+        "title": "Code Red"
+      }
+    ],
+    "q": "List all film titles.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q004",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT first_name, last_name FROM actor",
+    "gold_sql": "SELECT first_name, last_name FROM actor ORDER BY last_name, first_name",
+    "prows": [
+      {
+        "first_name": "James",
+        "last_name": "Harrison"
+      },
+      {
+        "first_name": "Emily",
+        "last_name": "Stone"
+      },
+      {
+        "first_name": "Michael",
+        "last_name": "Reeves"
+      },
+      {
+        "first_name": "Sophia",
+        "last_name": "Mendez"
+      },
+      {
+        "first_name": "David",
+        "last_name": "Chen"
+      }
+    ],
+    "grows": [
+      {
+        "first_name": "Grace",
+        "last_name": "Allen"
+      },
+      {
+        "first_name": "Harper",
+        "last_name": "Anderson"
+      },
+      {
+        "first_name": "Christopher",
+        "last_name": "Brown"
+      },
+      {
+        "first_name": "David",
+        "last_name": "Chen"
+      },
+      {
+        "first_name": "Kevin",
+        "last_name": "Clark"
+      }
+    ],
+    "q": "List the first and last names of all actors.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q007",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT COUNT(DISTINCT rating) AS distinct_ratings FROM film",
+    "gold_sql": "SELECT COUNT(DISTINCT rating) AS rating_count FROM film",
+    "prows": [
+      {
+        "distinct_ratings": 4
+      }
+    ],
+    "grows": [
+      {
+        "rating_count": 4
+      }
+    ],
+    "q": "How many distinct ratings exist for films?",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q009",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT MAX(length) AS max_film_length FROM film",
+    "gold_sql": "SELECT MAX(length) AS max_length FROM film",
+    "prows": [
+      {
+        "max_film_length": 170
+      }
+    ],
+    "grows": [
+      {
+        "max_length": 170
+      }
+    ],
+    "q": "What is the maximum film length in minutes?",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q010",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT MIN(rental_rate) AS minimum_rental_rate FROM film",
+    "gold_sql": "SELECT MIN(rental_rate) AS min_rate FROM film",
+    "prows": [
+      {
+        "minimum_rental_rate": "0.99"
+      }
+    ],
+    "grows": [
+      {
+        "min_rate": "0.99"
+      }
+    ],
+    "q": "What is the minimum rental rate of any film?",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q014",
+    "classification": "EVALUATOR_WRONG",
+    "reason": "Column alias mismatch / column order mismatch, but data values match perfectly",
+    "pred_sql": "SELECT COUNT(*) AS total_staff FROM staff",
+    "gold_sql": "SELECT COUNT(*) AS staff_count FROM staff",
+    "prows": [
+      {
+        "total_staff": 2
+      }
+    ],
+    "grows": [
+      {
+        "staff_count": 2
+      }
+    ],
+    "q": "How many staff members work in the company?",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q052",
+    "classification": "EXECUTION_ERROR",
+    "reason": "for SELECT DISTINCT, ORDER BY expressions must appear in select list\nLINE 6: ORDER BY c.last_name, c.first_name\n                 ^",
+    "pred_sql": "SELECT DISTINCT c.customer_id, c.first_name || ' ' || c.last_name AS customer_name, c.email\nFROM customer c\nJOIN rental r ON c.customer_id = r.customer_id\nLEFT JOIN payment p ON c.customer_id = p.customer_id\nWHERE p.payment_id IS NULL\nORDER BY c.last_name, c.first_name",
+    "gold_sql": "SELECT c.first_name, c.last_name FROM customer c WHERE EXISTS (SELECT 1 FROM rental r WHERE r.customer_id = c.customer_id) AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.customer_id = c.customer_id)",
+    "prows": [],
+    "grows": [],
+    "q": "Which customers have rented films but never made any payments?",
+    "difficulty": "hard"
+  },
+  {
+    "id": "q005",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT title, description, release_year, rental_rate, length, rating\nFROM film\nWHERE rating = 'PG'\nORDER BY title",
+    "gold_sql": "SELECT title FROM film WHERE rating = 'PG' ORDER BY title",
+    "prows": [
+      {
+        "title": "Autumn Leaves",
+        "description": "An estranged father reconnects with his daughter during one last autumn.",
+        "release_year": 2002,
+        "rental_rate": "1.99",
+        "length": 88,
+        "rating": "PG"
+      },
+      {
+        "title": "Broken Compass",
+        "description": "A cartographer maps uncharted jungles and falls in love with a local guide.",
+        "release_year": 2012,
+        "rental_rate": "4.99",
+        "length": 115,
+        "rating": "PG"
+      },
+      {
+        "title": "Crimson Shores",
+        "description": "A coastal town is haunted by the ghost of a fisherman lost at sea.",
+        "release_year": 2006,
+        "rental_rate": "2.99",
+        "length": 112,
+        "rating": "PG"
+      },
+      {
+        "title": "Ocean Protocol",
+        "description": "Marine biologists race to save a rare whale species from poachers.",
+        "release_year": 2013,
+        "rental_rate": "4.99",
+        "length": 108,
+        "rating": "PG"
+      },
+      {
+        "title": "Sapphire Sky",
+        "description": "A young painter finds her greatest muse in a haunted lighthouse.",
+        "release_year": 2013,
+        "rental_rate": "3.99",
+        "length": 90,
+        "rating": "PG"
+      }
+    ],
+    "grows": [
+      {
+        "title": "Autumn Leaves"
+      },
+      {
+        "title": "Broken Compass"
+      },
+      {
+        "title": "Crimson Shores"
+      },
+      {
+        "title": "Ocean Protocol"
+      },
+      {
+        "title": "Sapphire Sky"
+      }
+    ],
+    "q": "Show all films with a PG rating.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q006",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT title, rental_rate FROM film WHERE rental_rate = 0.99",
+    "gold_sql": "SELECT title FROM film WHERE rental_rate = 0.99 ORDER BY title",
+    "prows": [
+      {
+        "title": "Polar Express",
+        "rental_rate": "0.99"
+      },
+      {
+        "title": "Stardust Boulevard",
+        "rental_rate": "0.99"
+      }
+    ],
+    "grows": [
+      {
+        "title": "Polar Express"
+      },
+      {
+        "title": "Stardust Boulevard"
+      }
+    ],
+    "q": "Find all films that cost 0.99 to rent.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q013",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT first_name, last_name, email FROM customer WHERE store_id = 1",
+    "gold_sql": "SELECT email FROM customer WHERE store_id = 1 ORDER BY email",
+    "prows": [
+      {
+        "first_name": "Patricia",
+        "last_name": "Johnson",
+        "email": "patricia.johnson@example.com"
+      },
+      {
+        "first_name": "Linda",
+        "last_name": "Brown",
+        "email": "linda.brown@example.com"
+      },
+      {
+        "first_name": "Richard",
+        "last_name": "Garcia",
+        "email": "richard.garcia@example.com"
+      },
+      {
+        "first_name": "Joseph",
+        "last_name": "Davis",
+        "email": "joseph.davis@example.com"
+      },
+      {
+        "first_name": "Thomas",
+        "last_name": "Hernandez",
+        "email": "thomas.hernandez@example.com"
+      }
+    ],
+    "grows": [
+      {
+        "email": "andrew.king@example.com"
+      },
+      {
+        "email": "charles.gonzalez@example.com"
+      },
+      {
+        "email": "chris.anderson@example.com"
+      },
+      {
+        "email": "daniel.thomas@example.com"
+      },
+      {
+        "email": "donald.ramirez@example.com"
+      }
+    ],
+    "q": "Show customer emails for customers assigned to store 1.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q017",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT first_name, last_name, email FROM customer ORDER BY last_name ASC LIMIT 10",
+    "gold_sql": "SELECT first_name, last_name FROM customer ORDER BY last_name LIMIT 10",
+    "prows": [
+      {
+        "first_name": "Dorothy",
+        "last_name": "Allen",
+        "email": "dorothy.allen@example.com"
+      },
+      {
+        "first_name": "Christopher",
+        "last_name": "Anderson",
+        "email": "chris.anderson@example.com"
+      },
+      {
+        "first_name": "Linda",
+        "last_name": "Brown",
+        "email": "linda.brown@example.com"
+      },
+      {
+        "first_name": "Margaret",
+        "last_name": "Clark",
+        "email": "margaret.clark@example.com"
+      },
+      {
+        "first_name": "Joseph",
+        "last_name": "Davis",
+        "email": "joseph.davis@example.com"
+      }
+    ],
+    "grows": [
+      {
+        "first_name": "Dorothy",
+        "last_name": "Allen"
+      },
+      {
+        "first_name": "Christopher",
+        "last_name": "Anderson"
+      },
+      {
+        "first_name": "Linda",
+        "last_name": "Brown"
+      },
+      {
+        "first_name": "Margaret",
+        "last_name": "Clark"
+      },
+      {
+        "first_name": "Joseph",
+        "last_name": "Davis"
+      }
+    ],
+    "q": "Show the first 10 customers ordered by last name.",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q022",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT a.first_name || ' ' || a.last_name AS actor_name, COUNT(fa.film_id) AS film_count \nFROM actor a \nJOIN film_actor fa ON a.actor_id = fa.actor_id \nGROUP BY a.actor_id, a.first_name, a.last_name \nORDER BY film_count DESC \nLIMIT 5",
+    "gold_sql": "SELECT a.first_name, a.last_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY film_count DESC LIMIT 5",
+    "prows": [
+      {
+        "actor_name": "Isabella Wright",
+        "film_count": 8
+      },
+      {
+        "actor_name": "Daniel Kim",
+        "film_count": 8
+      },
+      {
+        "actor_name": "Matthew Turner",
+        "film_count": 7
+      },
+      {
+        "actor_name": "Abigail Harris",
+        "film_count": 7
+      },
+      {
+        "actor_name": "Zoe King",
+        "film_count": 7
+      }
+    ],
+    "grows": [
+      {
+        "first_name": "Isabella",
+        "last_name": "Wright",
+        "film_count": 8
+      },
+      {
+        "first_name": "Daniel",
+        "last_name": "Kim",
+        "film_count": 8
+      },
+      {
+        "first_name": "Matthew",
+        "last_name": "Turner",
+        "film_count": 7
+      },
+      {
+        "first_name": "Abigail",
+        "last_name": "Harris",
+        "film_count": 7
+      },
+      {
+        "first_name": "Zoe",
+        "last_name": "King",
+        "film_count": 7
+      }
+    ],
+    "q": "Which 5 actors have appeared in the most films?",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q025",
+    "classification": "MODEL_WRONG",
+    "reason": "Model generated different columns, filter conditions, or logic",
+    "pred_sql": "SELECT c.first_name || ' ' || c.last_name AS customer_name, SUM(p.amount) AS total_spent\nFROM customer c\nJOIN payment p ON c.customer_id = p.customer_id\nGROUP BY c.customer_id, c.first_name, c.last_name\nORDER BY total_spent DESC\nLIMIT 5",
+    "gold_sql": "SELECT c.first_name, c.last_name, SUM(p.amount) AS total_spent FROM customer c JOIN payment p ON c.customer_id = p.customer_id GROUP BY c.customer_id, c.first_name, c.last_name ORDER BY total_spent DESC LIMIT 5",
+    "prows": [
+      {
+        "customer_name": "Mark Sanchez",
+        "total_spent": "59.94"
+      },
+      {
+        "customer_name": "Daniel Thomas",
+        "total_spent": "51.93"
+      },
+      {
+        "customer_name": "Lisa Jackson",
+        "total_spent": "44.93"
+      },
+      {
+        "customer_name": "Susan Miller",
+        "total_spent": "41.94"
+      },
+      {
+        "customer_name": "Nancy Taylor",
+        "total_spent": "40.93"
+      }
+    ],
+    "grows": [
+      {
+        "first_name": "Mark",
+        "last_name": "Sanchez",
+        "total_spent": "59.94"
+      },
+      {
+        "first_name": "Daniel",
+        "last_name": "Thomas",
+        "total_spent": "51.93"
+      },
+      {
+        "first_name": "Lisa",
+        "last_name": "Jackson",
+        "total_spent": "44.93"
+      },
+      {
+        "first_name": "Susan",
+        "last_name": "Miller",
+        "total_spent": "41.94"
+      },
+      {
+        "first_name": "Nancy",
+        "last_name": "Taylor",
+        "total_spent": "40.93"
+      }
+    ],
+    "q": "List the top 5 customers who have spent the most on rentals.",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q022",
+    "classification": "NEEDS_REVIEW",
+    "reason": "Semantic debate: Concatenated first+last name vs 2 separate columns",
+    "pred_sql": "SELECT a.first_name || ' ' || a.last_name AS actor_name, COUNT(fa.film_id) AS film_count \nFROM actor a \nJOIN film_actor fa ON a.actor_id = fa.actor_id \nGROUP BY a.actor_id, a.first_name, a.last_name \nORDER BY film_count DESC \nLIMIT 5",
+    "gold_sql": "SELECT a.first_name, a.last_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY film_count DESC LIMIT 5",
+    "prows": [
+      {
+        "actor_name": "Isabella Wright",
+        "film_count": 8
+      },
+      {
+        "actor_name": "Daniel Kim",
+        "film_count": 8
+      },
+      {
+        "actor_name": "Matthew Turner",
+        "film_count": 7
+      },
+      {
+        "actor_name": "Abigail Harris",
+        "film_count": 7
+      },
+      {
+        "actor_name": "Zoe King",
+        "film_count": 7
+      }
+    ],
+    "grows": [
+      {
+        "first_name": "Isabella",
+        "last_name": "Wright",
+        "film_count": 8
+      },
+      {
+        "first_name": "Daniel",
+        "last_name": "Kim",
+        "film_count": 8
+      },
+      {
+        "first_name": "Matthew",
+        "last_name": "Turner",
+        "film_count": 7
+      },
+      {
+        "first_name": "Abigail",
+        "last_name": "Harris",
+        "film_count": 7
+      },
+      {
+        "first_name": "Zoe",
+        "last_name": "King",
+        "film_count": 7
+      }
+    ],
+    "q": "Which 5 actors have appeared in the most films?",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q066",
+    "classification": "NEEDS_REVIEW",
+    "reason": "Semantic debate: Percentage (100.0) vs ratio decimal (1.0000)",
+    "pred_sql": "SELECT \n    s.store_id,\n    COUNT(c.customer_id) AS total_customers,\n    SUM(CASE WHEN c.active = true THEN 1 ELSE 0 END) AS active_customers,\n    ROUND(\n        SUM(CASE WHEN c.active = true THEN 1 ELSE 0 END) * 100.0 / COUNT(c.customer_id), \n        2\n    ) AS active_percentage\nFROM store s\nJOIN customer c ON s.store_id = c.store_id\nGROUP BY s.store_id\nORDER BY s.store_id",
+    "gold_sql": "SELECT store_id, COUNT(*) AS total_customers, SUM(CASE WHEN active THEN 1 ELSE 0 END) AS active_customers, ROUND(SUM(CASE WHEN active THEN 1 ELSE 0 END) * 1.0 / COUNT(*), 4) AS active_ratio FROM customer GROUP BY store_id",
+    "prows": [
+      {
+        "store_id": 1,
+        "total_customers": 15,
+        "active_customers": 15,
+        "active_percentage": "100.00"
+      },
+      {
+        "store_id": 2,
+        "total_customers": 15,
+        "active_customers": 13,
+        "active_percentage": "86.67"
+      }
+    ],
+    "grows": [
+      {
+        "store_id": 2,
+        "total_customers": 15,
+        "active_customers": 13,
+        "active_ratio": "0.8667"
+      },
+      {
+        "store_id": 1,
+        "total_customers": 15,
+        "active_customers": 15,
+        "active_ratio": "1.0000"
+      }
+    ],
+    "q": "What is the ratio of active customers to total customers per store?",
+    "difficulty": "hard"
+  }
+]

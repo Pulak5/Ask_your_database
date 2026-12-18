@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 def main():
     load_dotenv()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", default="mock", choices=["mock", "openai_compat", "bedrock"])
+    parser.add_argument("--backend", default="mock", choices=["mock", "gemini", "openai_compat", "bedrock"])
     parser.add_argument("--eval-file", default="data/eval/demo_eval.jsonl")
     parser.add_argument("--run-name", required=True)
     parser.add_argument("--few-shot", action="store_true")
@@ -117,6 +117,9 @@ def main():
 
             results.append(result)
             f_out.write(json.dumps(result) + "\n")
+            if args.backend == "bedrock":
+                import time
+                time.sleep(0.25)
 
     metrics = compute_metrics(results)
     print("\n=== Evaluation Results ===")

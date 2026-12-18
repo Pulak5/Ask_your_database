@@ -11,6 +11,7 @@ def get_backend() -> LLMBackend:
 
     Supported values (case-insensitive):
         - "mock"           -> MockBackend  (default)
+        - "gemini"         -> GeminiBackend
         - "openai_compat"  -> OpenAICompatBackend
         - "bedrock"        -> BedrockBackend
     """
@@ -19,6 +20,10 @@ def get_backend() -> LLMBackend:
     if backend_name == "mock":
         from .mock_backend import MockBackend
         return MockBackend()
+
+    if backend_name in ("gemini", "google"):
+        from .gemini_backend import GeminiBackend
+        return GeminiBackend()
 
     if backend_name in ("openai_compat", "openai"):
         from .openai_compat_backend import OpenAICompatBackend
@@ -30,6 +35,6 @@ def get_backend() -> LLMBackend:
 
     raise ValueError(
         f"Unknown LLM_BACKEND value: {backend_name!r}. "
-        "Choose one of: mock, openai_compat, bedrock."
+        "Choose one of: mock, gemini, openai_compat, bedrock."
     )
 

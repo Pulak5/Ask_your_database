@@ -83,13 +83,39 @@ def generate_plotly_fig(chart_spec: dict, rows: list[dict]) -> dict:
     """
     chart_type = chart_spec.get("type", "table")
 
+    # Calculate bar sizing constraints for single-record results
+    n_rows = len(rows) if rows else 0
+    is_single_row = n_rows <= 2
+
     if chart_type == "bar":
         x_col = chart_spec.get("x", "")
         y_col = chart_spec.get("y", "")
         x_vals = [r.get(x_col) for r in rows]
         y_vals = [r.get(y_col) for r in rows]
-        fig = go.Figure(go.Bar(x=x_vals, y=y_vals, name=y_col))
+        fig = go.Figure(go.Bar(
+            x=x_vals,
+            y=y_vals,
+            name=y_col,
+            # Cap bar width for single-row results
+            width=0.6 if is_single_row else None
+        ))
         fig.update_layout(xaxis_title=x_col, yaxis_title=y_col)
+
+        # Fix single-row chart bar sizing - cap max width so 1-2 bars render crisp
+        if is_single_row:
+            fig.update_layout(
+                barmode='relative',
+                bargap=0.3,
+                bargroupgap=0.1,
+                autosize=True,
+                margin=dict(t=30, r=20, b=40, l=50),
+                xaxis=dict(
+                    tickfont=dict(size=10),
+                    tickangle=45,
+                    automargin=True
+                ),
+                yaxis=dict(tickfont=dict(size=10))
+            )
 
     elif chart_type == "line":
         x_col = chart_spec.get("x", "")
@@ -104,7 +130,7 @@ def generate_plotly_fig(chart_spec: dict, rows: list[dict]) -> dict:
         values_col = chart_spec.get("values", "")
         labels = [r.get(labels_col) for r in rows]
         values = [r.get(values_col) for r in rows]
-        fig = go.Figure(go.Pie(labels=labels, values=values))
+        fig = go.Figure(go.Pie(labels=labels, values=values, textinfo='label+percent', hypertextfmt='%{label}<br>%{value}'))
 
     else:
         # table (default)
@@ -120,6 +146,17 @@ def generate_plotly_fig(chart_spec: dict, rows: list[dict]) -> dict:
                 cells=dict(values=cell_values),
             )
         )
+
+    # Common layout settings
+    fig.update_layout(
+        paper_bgcolor='transparent',
+        plot_bgcolor='transparent',
+        font=dict(family='Inter, sans-serif', color='#d0d6e0', size=11),
+        margin=dict(t=30, r=20, b=40, l=50),
+        hovermode='closest',
+        xaxis=dict(gridcolor='rgba(255, 255, 255, 0.05)', zerolinecolor='rgba(255, 255, 255, 0.1)'),
+        yaxis=dict(gridcolor='rgba(255, 255, 255, 0.05)', zerolinecolor='rgba(255, 255, 255, 0.1)')
+    )
 
     return fig.to_dict()
 

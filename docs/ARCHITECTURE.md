@@ -10,7 +10,7 @@ flowchart TD
     API -->|"generate SQL"| LLM["LLM Backend\n(pluggable)"]
     LLM --> Mock["MockBackend\n(tests/CI)"]
     LLM --> VLLM["OpenAICompatBackend\n(vLLM server)"]
-    LLM --> Bedrock["BedrockBackend\n(AWS Bedrock)"]
+    LLM --> Bedrock["Optional BedrockBackend\n(AWS Bedrock)"]
     API -->|"validate & sanitise"| Guard["SQL Guard\n(sql_guard.py)"]
     Guard -->|"safe SQL"| DB[("PostgreSQL\n(read-only role)")]
     DB -->|"result rows"| Charts["Chart Builder\n(charts.py)"]
@@ -38,7 +38,7 @@ flowchart TD
 |---|---|
 | `MockBackend` | Unit tests, CI — no model needed |
 | `OpenAICompatBackend` | vLLM server (fine-tuned model, local or remote) |
-| `BedrockBackend` | AWS Bedrock (Claude 3.5 Sonnet) |
+| `BedrockBackend` | Optional AWS Bedrock model connector; requires AWS account access |
 
 ### SQL Guard Layers
 
@@ -71,7 +71,6 @@ flowchart TD
 | DB credentials | Environment variables only — never hard-coded |
 | DB permissions | App connects as `app_readonly` (SELECT only) |
 | SQL validation | Guard rejects all DDL/DML before execution |
-| Network | RDS not publicly accessible (private subnet on AWS) |
 | Query cost | Statement timeout (5 s) prevents runaway queries |
 
 ---
@@ -91,17 +90,6 @@ docker compose up
 | FastAPI backend | 8000 |
 | Streamlit UI | 8501 |
 
-### AWS (Terraform)
-
-```bash
-make deploy-aws   # terraform init + apply
-make destroy-aws  # terraform destroy
-```
-
-- RDS in private subnet (no internet route)
-- EC2 instance with IAM role for Bedrock access
-- LLM via AWS Bedrock (no GPU required in cloud deployment)
-
 ### Makefile targets
 
 | Target | Description |
@@ -111,5 +99,3 @@ make destroy-aws  # terraform destroy
 | `make eval` | Run evaluator against local stack |
 | `make test` | Run pytest suite |
 | `make lint` | Run ruff |
-| `make deploy-aws` | Terraform apply |
-| `make destroy-aws` | Terraform destroy |

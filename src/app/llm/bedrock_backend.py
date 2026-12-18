@@ -35,12 +35,18 @@ class BedrockBackend(LLMBackend):
             "BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-6"
         )
         self._region = region or os.getenv("AWS_REGION", "us-east-1")
-        self._client: Any = boto3.client("bedrock-runtime", region_name=self._region)
+        from botocore.config import Config
+        retry_config = Config(retries={"max_attempts": 10, "mode": "adaptive"})
+        self._client: Any = boto3.client(
+            "bedrock-runtime",
+            region_name=self._region,
+            config=retry_config,
+        )
 
     def generate_sql(self, prompt: str) -> LLMResponse:
         """Generate SQL using Bedrock.
 
-        Tries the Converse API first (required by newer Claude 4.x/5.x models),
+        Tries the Converse API first with exponential backoff on throttling,
         then falls back to the legacy invokeModel API for older model versions.
         """
         t0 = time.perf_counter()
@@ -48,21 +54,29 @@ class BedrockBackend(LLMBackend):
         usage: dict[str, Any] = {}
         last_error: Exception | None = None
 
-        # --- Attempt 1: Converse API (newer models) ---
-        try:
-            response = self._client.converse(
-                modelId=self._model_id,
-                messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": 512, "temperature": 0.0},
-            )
-            latency_ms = (time.perf_counter() - t0) * 1000.0
-            raw_text = response["output"]["message"]["content"][0]["text"]
-            usage = response.get("usage", {})
-        except botocore.exceptions.ClientError as exc:
-            last_error = exc
-            # Fall through to invokeModel below
-        except Exception as exc:
-            last_error = exc
+        # --- Attempt 1: Converse API (newer models) with backoff on throttling ---
+        for attempt in range(5):
+            try:
+                response = self._client.converse(
+                    modelId=self._model_id,
+                    messages=[{"role": "user", "content": [{"text": prompt}]}],
+                    inferenceConfig={"maxTokens": 512, "temperature": 0.0},
+                )
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                raw_text = response["output"]["message"]["content"][0]["text"]
+                usage = response.get("usage", {})
+                last_error = None
+                break
+            except botocore.exceptions.ClientError as exc:
+                code = exc.response.get("Error", {}).get("Code", "")
+                if code in ("ThrottlingException", "TooManyRequestsException", "ModelNotReadyException") and attempt < 4:
+                    time.sleep((2 ** attempt) + 1.0)
+                    continue
+                last_error = exc
+                break
+            except Exception as exc:
+                last_error = exc
+                break
 
         # --- Attempt 2: Legacy invokeModel API ---
         if not raw_text:

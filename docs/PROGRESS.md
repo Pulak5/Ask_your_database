@@ -22,10 +22,7 @@
 
 #### Baseline Execution
 - **MockBackend:** 0.0% execution accuracy (canned SQL), 100% valid SQL rate. Expected — serves as a control.
-- **AWS Bedrock (`us.anthropic.claude-sonnet-4-6` via Bedrock Converse API):**
-  - **Zero-Shot (`bedrock_zero_shot`):** 9.0% execution accuracy, 47.0% valid SQL rate, 0.0% unsafe, 428.5 ms median latency, 6,564.6 ms p95 latency.
-  - **Few-Shot (`bedrock_few_shot`, 5-shot):** 13.0% execution accuracy, 51.0% valid SQL rate, 0.0% unsafe, 929.4 ms median latency, 6,471.9 ms p95 latency. Easy query accuracy jumped from 5.0% to 35.0%.
-  - **Fixes Applied:** Updated `src/app/llm/bedrock_backend.py` to support the **Converse API** with fallback to legacy `invoke_model`. Updated `BEDROCK_MODEL_ID` to use the cross-region inference profile `us.anthropic.claude-sonnet-4-6`. Added `load_dotenv()` to `run_eval.py` to seamlessly load `.env` credentials.
+- **Historical Bedrock connector evaluation:** The current checked-in prediction artifacts report 40/100 execution-correct and 88/100 executable SQL for zero-shot, with 3/100 blocked by the guard; few-shot reports 13/100 correct and 51/100 executable, with none blocked. Median/p95 latency are 4,926.8/8,956.5 ms (zero-shot) and 929.4/6,471.9 ms (few-shot). The saved run artifacts do not identify the model ID or prompt revision. Earlier numbers in this log (9%/47% zero-shot) conflict with the artifacts and are superseded pending provenance review.
 
 ---
 
@@ -43,7 +40,6 @@
 - [x] **Evaluator:** Execution-accuracy benchmark in `src/eval/run_eval.py` and `metrics.py` reporting overall and difficulty breakdowns.
 - [x] **Training Pipeline:** Data prep with leakage guard in `src/training/prepare_data.py`, LoRA trainer in `train_lora.py`, and adapter merge in `merge_adapter.py`.
 - [x] **Serving & Benchmarking:** `src/serving/serve_vllm.sh` and async benchmarking tool `bench_serving.py`.
-- [x] **Infrastructure:** Terraform AWS deployment for RDS and EC2 in `infra/terraform/`.
 - [x] **CI & Containers:** GitHub Actions workflow in `.github/workflows/ci.yml`, `Dockerfile`, and `docker-compose.yml`.
 - [x] **Documentation:** `README.md`, `docs/ARCHITECTURE.md`, `docs/RESULTS.md`, `data/README.md`.
 
@@ -55,4 +51,4 @@
 - [x] Leakage guard script ensuring zero test-set overlap.
 - [x] vLLM OpenAI-compatible server script (`src/serving/serve_vllm.sh`).
 - [x] High-concurrency async benchmark suite (`src/serving/bench_serving.py`).
-- [ ] Execution on physical ROCm/CUDA GPU cluster (Pending hardware access).
+- [ ] Fine-tune and evaluate on Kaggle GPU; deployment hosting choice remains to be planned.

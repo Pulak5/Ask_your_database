@@ -25,15 +25,24 @@ def normalize_rows(rows: list[dict]) -> list[dict]:
     return normalized
 
 
-def _row_to_tuple(row: dict) -> tuple:
-    """Convert normalized row dict to tuple of (key, value) pairs."""
-    return tuple(sorted((k, normalize_value(v)) for k, v in row.items()))
+def _row_to_tuple(row: dict | tuple | list) -> tuple:
+    """Convert row to a tuple of normalized cell values, ignoring alias names."""
+    if isinstance(row, dict):
+        return tuple(normalize_value(v) for v in row.values())
+    return tuple(normalize_value(v) for v in row)
 
 
 def result_sets_equal(pred_rows: list[dict], gold_rows: list[dict], ordered: bool = False) -> bool:
-    """Compare result sets. ordered=True for ORDER BY queries."""
-    norm_pred = [_row_to_tuple(r) for r in normalize_rows(pred_rows)]
-    norm_gold = [_row_to_tuple(r) for r in normalize_rows(gold_rows)]
+    """Compare result sets by value equivalence. ordered=True for ORDER BY queries."""
+    if len(pred_rows) != len(gold_rows):
+        return False
+    if not pred_rows and not gold_rows:
+        return True
+    if len(pred_rows[0]) != len(gold_rows[0]):
+        return False
+
+    norm_pred = [_row_to_tuple(r) for r in pred_rows]
+    norm_gold = [_row_to_tuple(r) for r in gold_rows]
 
     if ordered:
         return norm_pred == norm_gold
