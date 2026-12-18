@@ -17,6 +17,11 @@ from pathlib import Path
 
 import yaml
 
+# This training path uses PyTorch only; avoid importing unrelated optional TF/JAX
+# backends from the environment when Transformers initializes.
+os.environ.setdefault("USE_TF", "0")
+os.environ.setdefault("USE_FLAX", "0")
+
 
 def load_config(config_path: str) -> dict:
     with open(config_path) as f:
