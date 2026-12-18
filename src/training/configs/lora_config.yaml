@@ -2,7 +2,12 @@
 # Ask Your Database — Text-to-SQL Analytics Assistant
 
 model_name: "Qwen/Qwen2.5-Coder-7B-Instruct"
-output_dir: "./outputs"
+output_dir: "/kaggle/working/outputs"
+
+quantization:
+  load_in_4bit: true
+  quant_type: "nf4"
+  use_double_quant: true
 
 lora:
   rank: 16
@@ -20,19 +25,20 @@ lora:
 
 training:
   num_epochs: 3
-  per_device_train_batch_size: 4
-  per_device_eval_batch_size: 4
-  gradient_accumulation_steps: 4
+  per_device_train_batch_size: 1
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 8
   learning_rate: 2.0e-4
-  max_length: 2048
+  max_length: 1024
   warmup_ratio: 0.03
   lr_scheduler_type: "cosine"
-  save_steps: 100
-  eval_steps: 100
+  save_steps: 5
+  eval_steps: 5
   logging_steps: 10
-  save_total_limit: 3
-  bf16: true
+  save_total_limit: 2
+  bf16: "auto"
   fp16: false
+  gradient_checkpointing: true
   seed: 15
   weight_decay: 0.01
 
