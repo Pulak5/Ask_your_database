@@ -19,6 +19,21 @@ Keep `outputs/checkpoint-*` from the Notebook Output too if you want resumable c
 
 ## After training
 
-Download and extract the adapter into the project, then run the held-out execution benchmark against PostgreSQL using the same 100 evaluation questions and database seed as the baseline. Record those execution metrics separately from Kaggle's validation loss. Do not add the held-out evaluation file to Kaggle training inputs or use it for model selection.
+With the trained adapter still available under `/kaggle/working/outputs/final_adapter`, generate predictions for the held-out questions on the Kaggle GPU:
+
+```bash
+python -m src.eval.predict_adapter --adapter-path outputs/final_adapter --output-file outputs/fine_tuned_predictions.jsonl
+```
+
+Download `outputs/fine_tuned_predictions.jsonl` along with the artifact ZIP. If the Kaggle session has ended, attach the downloaded artifact ZIP as a Kaggle Dataset and extract its `outputs/` directory into the project before running the command.
+
+On a machine with the seeded PostgreSQL database running, copy the prediction file into the project and score it:
+
+```bash
+docker compose up -d db
+python -m src.eval.score_adapter_predictions --predictions-file outputs/fine_tuned_predictions.jsonl --run-name qwen_lora_kaggle
+```
+
+The scorer applies the SQL safety guard before executing predictions and writes metrics plus per-question results to `results/qwen_lora_kaggle/`. Compare its execution accuracy with the baseline. Keep these held-out questions out of training and model selection; Kaggle's validation loss is a separate metric.
 
 The checked-in training set currently has 78 examples and 9 validation examples. Treat the run as an initial experiment and report that dataset size with its results.
