@@ -137,7 +137,9 @@ def main():
         per_device_eval_batch_size=train_cfg.get("per_device_eval_batch_size", 4),
         gradient_accumulation_steps=train_cfg["gradient_accumulation_steps"],
         learning_rate=train_cfg["learning_rate"],
-        warmup_ratio=train_cfg["warmup_ratio"],
+        # Transformers 5 removed warmup_ratio; warmup_steps accepts a fraction
+        # below 1 as a proportion of total optimizer steps.
+        warmup_steps=train_cfg["warmup_ratio"],
         lr_scheduler_type=train_cfg["lr_scheduler_type"],
         bf16=use_bf16,
         fp16=not use_bf16,
