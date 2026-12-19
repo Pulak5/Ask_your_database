@@ -77,11 +77,18 @@ def main():
     if not torch.cuda.is_available():
         raise RuntimeError("LoRA training requires a CUDA GPU. Enable a GPU accelerator in Kaggle settings.")
 
-    supports_bf16 = torch.cuda.is_bf16_supported()
+    capability_major, _ = torch.cuda.get_device_capability()
+    supports_bf16 = capability_major >= 8 and torch.cuda.is_bf16_supported()
     bf16_setting = train_cfg.get("bf16", "auto")
+    if isinstance(bf16_setting, str):
+        bf16_setting = bf16_setting.strip().lower()
+        if bf16_setting not in {"auto", "true", "false"}:
+            raise ValueError("training.bf16 must be true, false, or 'auto'.")
+        if bf16_setting != "auto":
+            bf16_setting = bf16_setting == "true"
     use_bf16 = supports_bf16 if bf16_setting == "auto" else bool(bf16_setting)
     if use_bf16 and not supports_bf16:
-        print("GPU does not support BF16; falling back to FP16.")
+        print("GPU compute capability does not support native BF16; falling back to FP16.")
         use_bf16 = False
     dtype = torch.bfloat16 if use_bf16 else torch.float16
 
