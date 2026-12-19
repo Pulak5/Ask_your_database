@@ -120,12 +120,55 @@ def main():
 
     # Load datasets
     print(f"Loading training data from {data_cfg['train_file']}...")
-    dataset = load_dataset(
+    raw_dataset = load_dataset(
         "json",
         data_files={
             "train": data_cfg["train_file"],
             "validation": data_cfg["val_file"],
         },
+    )
+
+    # Tokenize prompt and SQL separately, then build labels explicitly. This
+    # avoids relying on TRL to infer the prompt/completion boundary and ensures
+    # long schemas cannot truncate away every supervised SQL token.
+    max_length = int(train_cfg["max_length"])
+
+    def tokenize_prompt_completion(example):
+        prompt_ids = tokenizer(example["prompt"], add_special_tokens=True)["input_ids"]
+        completion_ids = tokenizer(example["completion"], add_special_tokens=False)["input_ids"]
+        if not completion_ids:
+            raise ValueError("A training example has an empty SQL completion after tokenization.")
+
+        eos_id = tokenizer.eos_token_id
+        if eos_id is not None and completion_ids[-1] != eos_id:
+            completion_ids.append(eos_id)
+
+        # Keep the complete completion and the end of the prompt (question plus
+        # the most recent schema context) within the configured context length.
+        completion_ids = completion_ids[:max_length]
+        prompt_budget = max_length - len(completion_ids)
+        prompt_ids = prompt_ids[-prompt_budget:] if prompt_budget else []
+        input_ids = prompt_ids + completion_ids
+        labels = [-100] * len(prompt_ids) + completion_ids.copy()
+        return {
+            "input_ids": input_ids,
+            "attention_mask": [1] * len(input_ids),
+            "labels": labels,
+        }
+
+    dataset = raw_dataset.map(
+        tokenize_prompt_completion,
+        remove_columns=raw_dataset["train"].column_names,
+        desc="Tokenizing prompt and SQL completion with explicit loss labels",
+    )
+    for split in ("train", "validation"):
+        if not dataset[split] or not any(any(label != -100 for label in row["labels"]) for row in dataset[split]):
+            raise ValueError(f"The {split} dataset has no SQL completion tokens to train on.")
+    print(
+        "Prepared examples: "
+        f"{len(dataset['train'])} train, {len(dataset['validation'])} validation; "
+        f"trainable SQL tokens in first example: "
+        f"{sum(label != -100 for label in dataset['train'][0]['labels'])}"
     )
 
     # TRL prompt-completion datasets apply loss to completion tokens by default;
@@ -157,7 +200,9 @@ def main():
         seed=train_cfg.get("seed", 42),
         dataloader_pin_memory=True,
         max_length=train_cfg["max_length"],
-        completion_only_loss=True,
+        # Labels were built above with prompt tokens masked and SQL tokens active.
+        completion_only_loss=False,
+        dataset_kwargs={"skip_prepare_dataset": True},
         packing=False,
     )
 
@@ -170,6 +215,18 @@ def main():
         peft_config=peft_config,
         processing_class=tokenizer,
     )
+
+    if len(trainer.train_dataset) == 0:
+        raise ValueError(
+            "TRL removed every training example because no completion tokens remain after truncation. "
+            "Check that each completion is non-empty and that truncation_mode='keep_end' is enabled."
+        )
+    if trainer.eval_dataset is not None and len(trainer.eval_dataset) == 0:
+        raise ValueError(
+            "TRL removed every validation example because no completion tokens remain after truncation. "
+            "Check that each completion is non-empty and that truncation_mode='keep_end' is enabled."
+        )
+    print(f"Prepared examples: {len(trainer.train_dataset)} train, {len(trainer.eval_dataset)} validation")
 
     print("Starting training...")
     resume = args.resume_from_checkpoint
