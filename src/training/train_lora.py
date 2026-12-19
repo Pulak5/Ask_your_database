@@ -21,6 +21,9 @@ import yaml
 # backends from the environment when Transformers initializes.
 os.environ.setdefault("USE_TF", "0")
 os.environ.setdefault("USE_FLAX", "0")
+# Keep the QLoRA run on one Kaggle GPU. Transformers' automatic device map can
+# shard a 4-bit model across both T4s, while this Trainer loss path expects one.
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
 def load_config(config_path: str) -> dict:
@@ -96,7 +99,7 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
         dtype=dtype,
-        device_map="auto",
+        device_map={"": torch.cuda.current_device()},
         quantization_config=quantization_config,
         trust_remote_code=True,
     )
