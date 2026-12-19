@@ -203,7 +203,23 @@ def main():
         "python_version": platform.python_version(),
         "package_versions": {
             package: importlib.metadata.version(package)
-            for package in ("transformers", "trl", "peft", "datasets", "accelerate", "bitsandbytes")
+            for package in (
+                "transformers",
+                "trl",
+                "peft",
+                "datasets",
+                "pyarrow",
+                "huggingface-hub",
+                "fsspec",
+                "dill",
+                "multiprocess",
+                "protobuf",
+                "Pillow",
+                "accelerate",
+                "bitsandbytes",
+                "numpy",
+                "google-cloud-bigquery-storage",
+            )
         },
         "git_commit": git_commit,
         "optimizer_steps": trainer.state.global_step,
