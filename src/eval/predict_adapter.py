@@ -1,7 +1,8 @@
-"""Generate held-out SQL predictions with a saved PEFT adapter.
+"""Generate held-out SQL predictions with the base model or a saved PEFT adapter.
 
 Run this on a CUDA machine (for example, the Kaggle GPU session):
     python -m src.eval.predict_adapter --adapter-path outputs/final_adapter
+    python -m src.eval.predict_adapter --base-only --output-file outputs/base_predictions.jsonl
 """
 from __future__ import annotations
 
@@ -12,29 +13,33 @@ from pathlib import Path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate SQL predictions with a fine-tuned adapter.")
+    parser = argparse.ArgumentParser(description="Generate held-out SQL predictions with Qwen.")
     parser.add_argument("--eval-file", default="data/eval/demo_eval.jsonl")
     parser.add_argument("--adapter-path", default="outputs/final_adapter")
+    parser.add_argument("--base-only", action="store_true", help="Skip loading the LoRA adapter.")
     parser.add_argument("--base-model", default=None)
     parser.add_argument("--schema-file", default="data/demo_db/schema_description.txt")
-    parser.add_argument("--output-file", default="outputs/fine_tuned_predictions.jsonl")
+    parser.add_argument("--output-file", default=None)
     parser.add_argument("--max-input-tokens", type=int, default=1024)
     parser.add_argument("--max-new-tokens", type=int, default=256)
     args = parser.parse_args()
 
     import torch
-    from peft import PeftModel
     from tqdm import tqdm
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
     adapter_path = Path(args.adapter_path)
-    if not (adapter_path / "adapter_config.json").exists():
+    if not args.base_only and not (adapter_path / "adapter_config.json").exists():
         raise FileNotFoundError(f"LoRA adapter not found at {adapter_path.resolve()}")
     if not torch.cuda.is_available():
-        raise RuntimeError("Adapter prediction requires a CUDA GPU. Run this command in Kaggle with GPU enabled.")
+        raise RuntimeError("Prediction requires a CUDA GPU. Run this command in Kaggle with GPU enabled.")
 
     metadata_path = adapter_path.parent / "run_metadata.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
+    metadata = (
+        json.loads(metadata_path.read_text(encoding="utf-8"))
+        if not args.base_only and metadata_path.exists()
+        else {}
+    )
     base_model = args.base_model or metadata.get("base_model") or "Qwen/Qwen2.5-Coder-7B-Instruct"
 
     schema_path = Path(args.schema_file)
@@ -53,8 +58,12 @@ def main() -> None:
 
     from src.app.prompts import build_prompt
 
-    print(f"Loading base model {base_model} with adapter {adapter_path}...")
-    tokenizer = AutoTokenizer.from_pretrained(adapter_path, trust_remote_code=True)
+    if args.base_only:
+        print(f"Loading base model {base_model} without an adapter...")
+    else:
+        print(f"Loading base model {base_model} with adapter {adapter_path}...")
+    tokenizer_source = base_model if args.base_only else str(adapter_path)
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
@@ -73,10 +82,16 @@ def main() -> None:
         quantization_config=quantization_config,
         trust_remote_code=True,
     )
-    model = PeftModel.from_pretrained(model, adapter_path)
+    if not args.base_only:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, adapter_path)
     model.eval()
 
-    output_path = Path(args.output_file)
+    output_file = args.output_file or (
+        "outputs/base_predictions.jsonl" if args.base_only else "outputs/fine_tuned_predictions.jsonl"
+    )
+    output_path = Path(output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as f_out:
         for example in tqdm(examples, desc="Generating held-out predictions"):

@@ -18,6 +18,9 @@ def main() -> None:
     parser.add_argument("--conn-url", default=None)
     args = parser.parse_args()
 
+    from dotenv import load_dotenv
+
+    load_dotenv()
     from src.app.database import execute_query, get_readonly_conn_url
     from src.app.schema import get_known_tables
     from src.app.sql_guard import guard

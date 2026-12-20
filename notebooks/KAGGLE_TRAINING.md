@@ -25,13 +25,20 @@ With the trained adapter still available under `/kaggle/working/outputs/final_ad
 python -m src.eval.predict_adapter --adapter-path outputs/final_adapter --output-file outputs/fine_tuned_predictions.jsonl
 ```
 
-Download `outputs/fine_tuned_predictions.jsonl` along with the artifact ZIP. If the Kaggle session has ended, attach the downloaded artifact ZIP as a Kaggle Dataset and extract its `outputs/` directory into the project before running the command.
+For a controlled comparison, generate base-model predictions with the same questions, prompt, input limit, and decoding settings. This skips the adapter:
+
+```bash
+python -m src.eval.predict_adapter --base-only --output-file outputs/base_predictions.jsonl
+```
+
+Download both prediction files from Kaggle's `outputs/` folder. If the Kaggle session has ended, attach the downloaded artifact ZIP as a Kaggle Dataset and extract its `outputs/` directory into the project before generating predictions.
 
 On a machine with the seeded PostgreSQL database running, copy the prediction file into the project and score it:
 
 ```bash
 docker compose up -d db
 python -m src.eval.score_adapter_predictions --predictions-file outputs/fine_tuned_predictions.jsonl --run-name qwen_lora_kaggle
+python -m src.eval.score_adapter_predictions --predictions-file outputs/base_predictions.jsonl --run-name qwen_base_same_eval
 ```
 
 The scorer applies the SQL safety guard before executing predictions and writes metrics plus per-question results to `results/qwen_lora_kaggle/`. Compare its execution accuracy with the baseline. Keep these held-out questions out of training and model selection; Kaggle's validation loss is a separate metric.
