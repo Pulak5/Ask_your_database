@@ -831,8 +831,52 @@
         </a>
         <div class="nav-controls">
             <button class="btn-ghost" id="openSchemaBtn"><i class="fa-solid fa-database"></i> Schema Explorer</button>
-            <div class="badge-pill"><span class="status-dot"></span><span>DB: Pagila (PostgreSQL 16)</span></div>
+            <div class="badge-pill"><span class="status-dot"></span><span id="dbBadge">DB: Demo (PostgreSQL 16)</span></div>
             <div class="badge-pill"><i class="fa-solid fa-microchip" style="color: var(--brand-accent);"></i><span id="backendBadge">Engine: {{ backend_name }}</span></div>
+            <div style="margin-left: auto;">
+                <button class="btn-ghost" id="connectDbBtn" title="Connect to your own database"><i class="fa-solid fa-server"></i> Connect</button>
+            </div>
+        </div>
+
+        <!-- Connection Modal -->
+        <div id="connectModal" class="modal-overlay" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <i class="fa-solid fa-database" style="color: var(--brand-primary);"></i>
+                        <h3 style="font-size: 1rem; font-weight: 600;">Connect to Your Database</h3>
+                    </div>
+                    <button class="btn-clear" id="closeConnectModalBtn"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="modal-body">
+                    <form id="connectForm">
+                        <div class="toggle-row">
+                            <span class="toggle-label">Host</span>
+                            <input type="text" id="connectHost" class="search-input" placeholder="localhost" style="flex: 1;">
+                        </div>
+                        <div class="toggle-row" style="margin-top: 0.75rem;">
+                            <span class="toggle-label">Port</span>
+                            <input type="number" id="connectPort" class="search-input" value="5432" style="width: 120px;">
+                        </div>
+                        <div class="toggle-row" style="margin-top: 0.75rem;">
+                            <span class="toggle-label">Database</span>
+                            <input type="text" id="connectDb" class="search-input" value="ask_your_db" style="flex: 1;">
+                        </div>
+                        <div class="toggle-row" style="margin-top: 0.75rem;">
+                            <span class="toggle-label">Username</span>
+                            <input type="text" id="connectUser" class="search-input" value="app" style="flex: 1;">
+                        </div>
+                        <div class="toggle-row" style="margin-top: 0.75rem;">
+                            <span class="toggle-label">Password</span>
+                            <input type="password" id="connectPassword" class="search-input" value="app_password" style="flex: 1;">
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer" style="justify-content: flex-end; gap: 0.75rem; padding-top: 0.75rem;">
+                    <button type="button" class="btn-ghost" id="testConnectBtn">Test Connection</button>
+                    <button type="submit" form="connectForm" class="btn-submit" style="width: auto;">Connect</button>
+                </div>
+            </div>
         </div>
     </header>
 
@@ -1039,6 +1083,7 @@
     <script>
         let currentData = null;
         let queryHistory = JSON.parse(localStorage.getItem('query_history') || '[]');
+        let activeDbUrl = null;
         let currentSort = { col: null, asc: true };
 
         // History Management
@@ -1145,9 +1190,106 @@
             }
         });
 
-        document.getElementById('closeSchemaBtn').addEventListener('click', () => {
+        document.getElementId('closeSchemaBtn').addEventListener('click', () => {
             document.getElementById('schemaModal').style.display = 'none';
         });
+
+        // Connection Modal Logic
+        function showConnectModal() {
+            document.getElementById('connectModal').style.display = 'flex';
+        }
+
+        function hideConnectModal() {
+            document.getElementById('connectModal').style.display = 'none';
+        }
+
+        document.getElementById('connectDbBtn').addEventListener('click', showConnectModal);
+        document.getElementById('closeConnectModalBtn').addEventListener('click', hideConnectModal);
+
+        document.getElementById('testConnectBtn').addEventListener('click', async () => {
+            const host = document.getElementById('connectHost').value || 'localhost';
+            const port = document.getElementById('connectPort').value || '5432';
+            const db = document.getElementById('connectDb').value || 'ask_your_db';
+            const user = document.getElementById('connectUser').value || 'app';
+            const password = document.getElementById('connectPassword').value || 'app_password';
+
+            const connUrl = `postgresql://${user}:${password}@${host}:${port}/${db}`;
+
+            document.getElementById('testConnectBtn').disabled = true;
+            document.getElementById('testConnectBtn').innerHTML = '<span class="spinner-ring"></span> Testing...';
+
+            try {
+                const res = await fetch('/api/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conn_url: conn_url })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    activeDbUrl = connUrl;
+                    document.getElementById('dbBadge').innerText = `DB: ${db} (${host})`;
+                    document.getElementById('connectModal').style.display = 'none';
+                    showToast(`Connected to ${db} on ${host}`);
+                } else {
+                    showToast(`Connection failed: ${data.reason}`, true);
+                }
+            } catch (err) {
+                showToast(`Error: ${err.message}`, true);
+            } finally {
+                document.getElementById('testConnectBtn').disabled = false;
+                document.getElementById('testConnectBtn').innerText = 'Test Connection';
+            }
+        });
+
+        // Handle form submit to connect
+        document.getElementById('connectForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const host = document.getElementById('connectHost').value || 'localhost';
+            const port = document.getElementById('connectPort').value || '5432';
+            const db = document.getElementById('connectDb').value || 'ask_your_db';
+            const user = document.getElementById('connectUser').value || 'app';
+            const password = document.getElementById('connectPassword').value || 'app_password';
+
+            const connUrl = `postgresql://${user}:${password}@${host}:${port}/${db}`;
+
+            document.getElementById('testConnectBtn').disabled = true;
+            document.getElementById('testConnectBtn').innerHTML = '<span class="spinner-ring"></span> Testing...';
+
+            try {
+                const res = await fetch('/api/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conn_url: conn_url })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    activeDbUrl = connUrl;
+                    document.getElementById('dbBadge').innerText = `DB: ${db} (${host})`;
+                    hideConnectModal();
+                    showToast(`Connected to ${db} on ${host}`);
+                } else {
+                    showToast(`Connection failed: ${data.reason}`, true);
+                }
+            } catch (err) {
+                showToast(`Error: ${err.message}`, true);
+            } finally {
+                document.getElementById('testConnectBtn').disabled = false;
+                document.getElementById('testConnectBtn').innerText = 'Test Connection';
+            }
+        });
+
+        // Override the ask form to use activeDbUrl if present
+        const originalAskSubmit = document.getElementById('askForm')?.addEventListener ?
+            () => {} : null; // we'll handle this via the Flask route
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = isError ? '❌ ' + message : '✓ ' + message;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 3000);
+        }
 
         // Copy SQL Action with confirmation
         let copyConfirmTimeout = null;
@@ -1277,6 +1419,7 @@
 
             const question = document.getElementById('question').value;
             const fewShot = document.getElementById('fewShot').checked;
+            const connUrl = activeDbUrl || null;
 
             const submitBtn = document.getElementById('submitBtn');
             const btnText = document.getElementById('btnText');
@@ -1294,7 +1437,7 @@
                 const response = await fetch('/api/ask', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ question: question, few_shot: fewShot })
+                    body: JSON.stringify({ question: question, few_shot: fewShot, conn_url: connUrl })
                 });
 
                 const data = await response.json();

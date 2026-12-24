@@ -4,15 +4,15 @@
 
 ```mermaid
 flowchart TD
-    User["👤 User"] -->|"plain English question"| UI["Streamlit UI\n(port 8501)"]
-    UI -->|"POST /ask"| API["FastAPI Backend\n(port 8000)"]
+    User["👤 User"] -->|"plain English question"| UI["Flask Web App\n(port 5000)"]
+    UI -->|"POST /api/ask"| API["Flask Backend\n(port 5000)"]
     API -->|"build prompt"| Prompts["Prompt Builder\n(prompts.py)"]
     API -->|"generate SQL"| LLM["LLM Backend\n(pluggable)"]
     LLM --> Mock["MockBackend\n(tests/CI)"]
     LLM --> VLLM["OpenAICompatBackend\n(vLLM server)"]
     LLM --> Bedrock["Optional BedrockBackend\n(AWS Bedrock)"]
     API -->|"validate & sanitise"| Guard["SQL Guard\n(sql_guard.py)"]
-    Guard -->|"safe SQL"| DB[("PostgreSQL\n(read-only role)")]
+    Guard -->|"safe SQL"| DB[("PostgreSQL\n(User DB or Demo)")]
     DB -->|"result rows"| Charts["Chart Builder\n(charts.py)"]
     Charts -->|"Plotly figure"| UI
 ```
@@ -21,11 +21,11 @@ flowchart TD
 
 ## Components
 
-### FastAPI Backend (`src/app/`)
+### Flask Backend (`src/app/`)
 
 | File | Responsibility |
 |---|---|
-| `main.py` | HTTP endpoints, request orchestration |
+| `flask_app.py` | HTTP endpoints (/, /api/health, /api/schema, /api/connect, /api/ask), request orchestration |
 | `prompts.py` | Single source of truth for prompt format (identical in training and inference) |
 | `sql_guard.py` | Multi-layer SQL safety (sqlglot parsing, allowlist, limit injection) |
 | `schema.py` | Live schema introspection from PostgreSQL, cached |
@@ -87,8 +87,7 @@ docker compose up
 | Service | Port |
 |---|---|
 | PostgreSQL | 5432 |
-| FastAPI backend | 8000 |
-| Streamlit UI | 8501 |
+| Flask app | 5000 |
 
 ### Makefile targets
 

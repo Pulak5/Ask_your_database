@@ -19,6 +19,9 @@ from .sql_guard import guard
 
 app = Flask(__name__, template_folder="templates")
 
+# Store user connection URLs per session (simple in-memory; use Redis/DB in production)
+user_connections: dict[str, str] = {}
+
 
 @app.route("/")
 def index():
@@ -56,6 +59,67 @@ def schema():
     return jsonify({"schema_text": schema_text, "tables": tables})
 
 
+@app.route("/api/connect", methods=["POST"])
+def connect():
+    """Accept a PostgreSQL connection URL, test it, and introspect the schema.
+
+    Expected JSON body: { conn_url: "postgresql://user:pass@host:port/db" }
+    Returns: { success: bool, reason: str | None, tables: list[str] | None, schema_text: str | None }
+    """
+    data = request.get_json(force=True) or {}
+    conn_url = data.get("conn_url")
+    if not conn_url:
+        return jsonify({"success": False, "reason": "No connection URL provided"}), 400
+
+    try:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        # Test connection with a simple query
+        with psycopg.connect(conn_url, connect_timeout=3) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                # Introspect tables
+                cur.execute("""
+                    SELECT table_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                    GROUP BY table_name
+                    ORDER BY table_name
+                """)
+                tables = [row[0] for row in cur.fetchall()]
+
+                # Get schema text
+                cur.execute("""
+                    SELECT table_name, column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                    ORDER BY table_name, ordinal_position
+                """)
+                schema_lines: list[str] = []
+                current_table = None
+                for row in cur.fetchall():
+                    table_name = row[0]
+                    column_name = row[1]
+                    if table_name != current_table:
+                        if current_table is not None:
+                            schema_lines.append("")  # separator
+                        schema_lines.append(f"Table: {table_name}")
+                        current_table = table_name
+                    schema_lines.append(f"  Columns: {column_name}")
+
+                schema_text = "\n".join(schema_lines) if schema_lines else ""
+
+        return jsonify({
+            "success": True,
+            "reason": None,
+            "tables": tables,
+            "schema_text": schema_text
+        })
+    except Exception as e:
+        return jsonify({"success": False, "reason": str(e)}), 400
+
+
 @app.route("/api/ask", methods=["POST"])
 def ask():
     start_time = time.perf_counter()
@@ -68,11 +132,18 @@ def ask():
 
     backend = get_backend()
 
+    # Determine which DB to use: user connection from query param or session, otherwise default
+    conn_url = data.get("conn_url") or user_connections.get("current") if isinstance(user_connections.get("current"), str) else None
+
     # Introspect or use fallback tables
     try:
-        admin_url = get_admin_conn_url()
-        schema_text = get_schema_text(admin_url)
-        known_tables = get_known_tables(admin_url)
+        if conn_url:
+            schema_text = get_schema_text(conn_url)
+            known_tables = get_known_tables(conn_url)
+        else:
+            admin_url = get_admin_conn_url()
+            schema_text = get_schema_text(admin_url)
+            known_tables = get_known_tables(admin_url)
     except Exception:
         schema_text = "DVD rental database schema"
         known_tables = {
@@ -100,11 +171,11 @@ def ask():
     safe_sql = guard_result.sql
 
     # 4. Execute query
-    readonly_url = get_readonly_conn_url()
     timeout_sec = int(os.getenv("QUERY_TIMEOUT_SECONDS", "5"))
+    conn_url = conn_url or user_connections.get("current") or get_readonly_conn_url()
 
     try:
-        columns, rows = execute_query(safe_sql, readonly_url, timeout_seconds=timeout_sec)
+        columns, rows = execute_query(safe_sql, conn_url, timeout_seconds=timeout_sec)
     except Exception as exc:
         return jsonify({"detail": f"Database execution error: {exc}"}), 500
 

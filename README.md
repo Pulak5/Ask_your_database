@@ -12,10 +12,10 @@ QueryIQ translates natural-language business questions into read-only PostgreSQL
 
 ```mermaid
 flowchart TD
-    User["👤 Non-Technical User"] -->|"plain English question"| UI["Streamlit Web App\n(Port 8501)"]
-    UI -->|"POST /ask"| API["FastAPI Backend\n(Port 8000)"]
+    User["👤 Non-Technical User"] -->|"plain English question"| UI["Flask Web App\n(Port 5000)"]
+    UI -->|"POST /api/ask"| API["Flask Backend\n(Port 5000)"]
     
-    subgraph Core Engine ["FastAPI Core Processing"]
+    subgraph Core Engine ["Flask Core Processing"]
         API -->|"build prompt"| PromptEngine["Prompt Builder\n(prompts.py)"]
         API -->|"generate SQL"| LLMDispatcher["LLMBackend Interface\n(factory.py)"]
         
@@ -33,7 +33,7 @@ flowchart TD
     end
     
     Guard -->|"AST Validation & Row Capping"| SafeSQL["Safe SELECT Query"]
-    SafeSQL -->|"Execute with Timeout"| DB[("PostgreSQL 16\n(Role: app_readonly)")]
+    SafeSQL -->|"Execute with Timeout"| DB[("PostgreSQL\n(User DB or Demo)")]
     DB -->|"Result Set"| ChartGen["Chart Heuristic Engine\n(charts.py)"]
     ChartGen -->|"Dataframe + Plotly Spec"| UI
 ```
@@ -77,14 +77,20 @@ The application implements defense-in-depth security before any generated query 
 # 1. From the project folder, configure environment
 cp .env.example .env
 
-# 2. Build and start services (PostgreSQL, FastAPI, Streamlit)
+# 2. Build and start services (PostgreSQL, Flask)
 docker compose up -d --build
 
 # 3. Access applications
-# - Streamlit UI:  http://localhost:8501
-# - FastAPI Docs:   http://localhost:8000/docs
+# - Web UI:  http://localhost:5000
 # - PostgreSQL:     localhost:5432 (app / app_password)
 ```
+
+### Connect Your Own Database
+You can connect your own PostgreSQL database through the UI:
+1. Click the **Connect** button in the header.
+2. Enter your host, port, database name, and credentials.
+3. QueryIQ will introspect your schema and use it for SQL generation and safety validation.
+
 
 ---
 

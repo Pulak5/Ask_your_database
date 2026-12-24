@@ -35,8 +35,9 @@
 - [x] **SQL Safety Guard:** `src/app/sql_guard.py` with 8 layers of defense (sqlglot parsing, SELECT-only, table allowlist, function blocklist, LIMIT injection/capping).
 - [x] **Adversarial Tests:** 39 test cases in `tests/test_sql_guard.py` covering injections, syntax attacks, and edge cases.
 - [x] **LLM Backends:** Pluggable `LLMBackend` interface with `MockBackend`, `OpenAICompatBackend`, and `BedrockBackend` via `get_backend()`.
-- [x] **FastAPI Application:** Endpoints `GET /health`, `GET /schema`, and `POST /ask` with error handling and statement timeout enforcement.
-- [x] **Streamlit UI:** Responsive web app in `src/ui/streamlit_app.py` with example questions, SQL viewer, data table, and Plotly visualization.
+- [x] **Flask Application:** Endpoints `/` (UI), `/api/health`, `/api/schema`, `/api/connect`, `/api/ask` with error handling and statement timeout enforcement.
+- [x] **User Database Connection:** `/api/connect` endpoint allows connecting to arbitrary PostgreSQL databases; SQL guard validates against user-supplied schema.
+- [ ] **Streamlit UI:** (Replaced by Flask UI in `src/app/flask_app.py` with Jinja template at `src/app/templates/index.html`)
 - [x] **Evaluator:** Execution-accuracy benchmark in `src/eval/run_eval.py` and `metrics.py` reporting overall and difficulty breakdowns.
 - [x] **Training Pipeline:** Data prep with leakage guard in `src/training/prepare_data.py`, LoRA trainer in `train_lora.py`, and adapter merge in `merge_adapter.py`.
 - [x] **Serving & Benchmarking:** `src/serving/serve_vllm.sh` and async benchmarking tool `bench_serving.py`.
@@ -51,4 +52,13 @@
 - [x] Leakage guard script ensuring zero test-set overlap.
 - [x] vLLM OpenAI-compatible server script (`src/serving/serve_vllm.sh`).
 - [x] High-concurrency async benchmark suite (`src/serving/bench_serving.py`).
-- [ ] Fine-tune and evaluate on Kaggle GPU; deployment hosting choice remains to be planned.
+- [x] Kaggle LoRA training completed (30 optimizer steps on T4, 57% execution accuracy on held-out set).
+- [ ] Deployment hosting to a free tier (Fly.io / Railway / Render) - AWS not in scope due to available credits.
+
+---
+
+## Phase 3 — Deployment Readiness
+
+- [ ] Deploy to a free hosting provider.
+- [ ] Test cold starts and model availability at scale.
+- [ ] Document the deployment procedure for users.
