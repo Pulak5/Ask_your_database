@@ -21,7 +21,7 @@ def _strip_fences(text: str) -> str:
 
 
 class OpenAICompatBackend(LLMBackend):
-    """Backend that talks to any OpenAI-compatible /chat/completions endpoint."""
+    """Backend for OpenAI-compatible text completion endpoints such as vLLM."""
 
     def __init__(
         self,
@@ -41,12 +41,15 @@ class OpenAICompatBackend(LLMBackend):
     def generate_sql(self, prompt: str) -> LLMResponse:
         payload = {
             "model": self._model,
-            "messages": [{"role": "user", "content": prompt}],
+            # Training and held-out evaluation use the prompt as plain text.
+            # The completions endpoint preserves that format instead of adding
+            # a chat template around it.
+            "prompt": prompt,
             "temperature": 0.0,
-            "max_tokens": 512,
+            "max_tokens": 256,
         }
         t0 = time.perf_counter()
-        response = self._client.post("/chat/completions", json=payload)
+        response = self._client.post("/completions", json=payload)
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
         if response.is_error:
@@ -55,7 +58,7 @@ class OpenAICompatBackend(LLMBackend):
             )
 
         data = response.json()
-        raw_text: str = data["choices"][0]["message"]["content"]
+        raw_text: str = data["choices"][0]["text"]
         sql = _strip_fences(raw_text)
         usage = data.get("usage", {})
 

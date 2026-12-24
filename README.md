@@ -49,12 +49,12 @@ Evaluation is measured on execution accuracy (result-set equivalence) against th
 | **MockBackend** | zero-shot | 0.0% | 100.0% | 0.0% | 0.1 ms |
 | **Bedrock connector** (historical run; model/config not recorded in result files) | zero-shot | **40.0%** | **88.0%** | **3.0%** | 8,956.5 ms |
 | **Bedrock connector** (historical run; 5-shot) | few-shot | **13.0%** | **51.0%** | **0.0%** | 6,471.9 ms |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | *Pending run* | *Pending run* | *Pending run* | *Pending run* |
+| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot, same held-out prompts | 0.0% | 0.0% | 100.0% | 16,866.9 |
 | **Qwen2.5-Coder-7B-Instruct** (Base) | few-shot (5-shot) | *Pending run* | *Pending run* | *Pending run* | *Pending run* |
-| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | *Pending Kaggle run* | *Pending Kaggle run* | *Pending Kaggle run* | *Pending Kaggle run* |
+| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot, 100 held-out questions | 57.0% | 84.0% | 3.0% | 11,478.8 |
 
 ### Analysis
-*Source: checked-in `results/*/metrics.json` and prediction files. Valid SQL means the evaluator successfully executed the query; guard-blocked means the SQL guard rejected a generated query before execution. The result files do not record model ID, exact prompt version, or cost, so these results are historical measurements and should not be treated as a controlled model comparison. The previous docs contained conflicting Bedrock figures and unsupported cost estimates; those have been removed pending provenance verification.*
+*Source: `results/qwen_lora_kaggle/metrics.json` and `results/qwen_base_same_eval/metrics.json`; prediction files are in the same folders. Valid SQL means the evaluator successfully executed the query; guard-blocked means the SQL guard rejected a generated query before execution. The base and adapter runs used the same held-out prompts, but the base model emitted non-SQL responses that the guard rejected, so these results measure the complete app pipeline as configured. The adapter result is the current local checkpoint's recorded evaluation.*
 
 ---
 
@@ -125,11 +125,17 @@ python -m src.training.prepare_data --output-dir data/train --eval-file data/eva
 python -m src.training.train_lora --config src/training/configs/lora_config.yaml
 ```
 
-### Merge Adapter & Serve with vLLM
+### Serve the Adapter with vLLM
+
+The adapter folder is not a complete model. Keep `outputs/final_adapter` in the project and start vLLM with both the Qwen base model and that adapter. The launcher serves the adapter as `queryiq-sql` using FP16, which matches the Kaggle T4 training setup.
+
+Install a vLLM build in a supported Linux/CUDA environment with access to the model files, then from the project root run:
+
 ```bash
-python -m src.training.merge_adapter --base-model Qwen/Qwen2.5-Coder-7B-Instruct --adapter-path ./outputs/final_adapter --output-path ./outputs/merged_model
 bash src/serving/serve_vllm.sh
 ```
+
+The server listens on port 8080. The app uses vLLM's plain text `/completions` endpoint so inference receives the same prompt format used in training and evaluation. In `.env`, set `LLM_BACKEND=openai_compat`, `OPENAI_COMPAT_BASE_URL=http://host.docker.internal:8080/v1`, and `OPENAI_COMPAT_MODEL=queryiq-sql`, then start the app services with `docker compose up -d --build`. Check `http://localhost:8080/v1/models` to confirm vLLM lists `queryiq-sql` before using the app. If the adapter is stored elsewhere, set `VLLM_ADAPTER_PATH` to its folder before launching.
 
 ---
 
