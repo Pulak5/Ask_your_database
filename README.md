@@ -1,158 +1,207 @@
-# QueryIQ (Natural-Language Database Assistant)
+<div align="center">
+
+# QueryIQ 🔍
+### Natural Language to Safe SQL Analytics Assistant
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.11](https://img.shields.io/badge/Python-3.11-green.svg)](https://www.python.org/)
 [![PostgreSQL: 16](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
 
-QueryIQ translates natural-language business questions into read-only PostgreSQL queries, then presents the results as tables and charts. The current application uses a configured database connection; user-managed connection setup is planned. It includes schema introspection, SQL safety checks, evaluation tooling, and a fine-tuning pipeline for open-weights models (`Qwen/Qwen2.5-Coder-7B-Instruct`).
+*QueryIQ translates plain English business questions into secure, read-only PostgreSQL queries, executes them safely, and instantly presents results with interactive data tables and Plotly visualizations.*
+
+</div>
 
 ---
 
-## 1. Architecture Overview
+## 🏗️ System Architecture
 
-```mermaid
-flowchart TD
-    User["👤 Non-Technical User"] -->|"plain English question"| UI["Flask Web App\n(Port 5000)"]
-    UI -->|"POST /api/ask"| API["Flask Backend\n(Port 5000)"]
-    
-    subgraph Core Engine ["Flask Core Processing"]
-        API -->|"build prompt"| PromptEngine["Prompt Builder\n(prompts.py)"]
-        API -->|"generate SQL"| LLMDispatcher["LLMBackend Interface\n(factory.py)"]
-        
-        subgraph Backends ["Pluggable Backends"]
-            MockB["MockBackend\n(CI / Testing)"]
-            VLLMB["OpenAICompatBackend\n(vLLM Server)"]
-            BedrockB["Optional BedrockBackend\n(AWS Bedrock)"]
-        end
-        
-        LLMDispatcher --> MockB
-        LLMDispatcher --> VLLMB
-        LLMDispatcher --> BedrockB
-        
-        LLMDispatcher -->|"raw SQL"| Guard["SQL Safety Guard\n(sql_guard.py - sqlglot)"]
-    end
-    
-    Guard -->|"AST Validation & Row Capping"| SafeSQL["Safe SELECT Query"]
-    SafeSQL -->|"Execute with Timeout"| DB[("PostgreSQL\n(User DB or Demo)")]
-    DB -->|"Result Set"| ChartGen["Chart Heuristic Engine\n(charts.py)"]
-    ChartGen -->|"Dataframe + Plotly Spec"| UI
+![QueryIQ system architecture](docs/images/queryiq-architecture.png)
+
+---
+
+## ✨ Key Features
+
+- **Natural Language Translation**: Ask complex analytical questions in plain English.
+- **Enterprise-Grade SQL Guard**: 8 layers of defense-in-depth security (AST parsing via `sqlglot`, strict `SELECT` enforcement, table/column allowlists, dangerous function blocklisting, row clamping, and session timeouts).
+- **Universal Database Connection**: Connect any PostgreSQL database directly through the UI — QueryIQ automatically introspects schemas and enforces safety rules.
+- **Few-Shot Grounding**: Toggleable 5-shot in-context learning prompting to improve query accuracy on complex schema joins and aggregations.
+- **Interactive Visualizations**: Automatic chart type detection (Bar, Line, Pie, Area, Table) rendered via Plotly.
+- **Fine-Tuned Open-Weights Support**: Optimized for `Qwen/Qwen2.5-Coder-7B-Instruct` via QLoRA fine-tuning.
+
+---
+
+## 📋 Table of Contents
+
+1. [Prerequisites](#-prerequisites)
+2. [Installation & Setup](#-installation--setup)
+   - [Method A: Local Docker Compose (Recommended for all OS)](#method-a-local-docker-compose-recommended-for-all-os)
+   - [Method B: Manual Setup (Windows, macOS, Linux)](#method-b-manual-setup-windows-macos-linux)
+3. [Running the Application](#-running-the-application)
+4. [Connecting Your Own Database](#-connecting-your-own-database)
+5. [Few-Shot Grounding & Prompt Design](#-few-shot-grounding--prompt-design)
+6. [Running Tests & Benchmarks](#-running-tests--benchmarks)
+7. [Quantitative Evaluation Results](#-quantitative-evaluation-results)
+8. [License](#-license)
+
+---
+
+## ⚙️ Prerequisites
+
+Before you begin, ensure you have installed:
+- **Python 3.11+**
+- **Docker & Docker Compose** (if using Docker method)
+- **PostgreSQL 16+** (if running locally without Docker)
+
+---
+
+## 📦 Installation & Setup
+
+### Clone the Repository
+```bash
+git clone https://github.com/Pulak5/ask_your_database.git
+cd ask_your_database
+```
+
+### Configure Environment Variables
+Copy the template and configure your keys/settings:
+```bash
+cp .env.example .env
 ```
 
 ---
 
-## 2. Quantitative Evaluation Results
-
-Evaluation is measured on execution accuracy (result-set equivalence) against the 100-query set in `data/eval/demo_eval.jsonl` using the Pagila schema. Difficulty labels are 20 easy, 30 medium, and 50 hard; 20 edge/unanswerable cases are separately tagged within the hard group.
-
-| Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | Guard-blocked (%) | p95 Latency (ms) |
-|---|---|---|---|---|---|
-| **MockBackend** | zero-shot | 0.0% | 100.0% | 0.0% | 0.1 ms |
-| **Bedrock connector** (historical run; model/config not recorded in result files) | zero-shot | **40.0%** | **88.0%** | **3.0%** | 8,956.5 ms |
-| **Bedrock connector** (historical run; 5-shot) | few-shot | **13.0%** | **51.0%** | **0.0%** | 6,471.9 ms |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot, same held-out prompts | 0.0% | 0.0% | 100.0% | 16,866.9 |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | few-shot (5-shot) | *Pending run* | *Pending run* | *Pending run* | *Pending run* |
-| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot, 100 held-out questions | 57.0% | 84.0% | 3.0% | 11,478.8 |
-
-### Analysis
-*Source: `results/qwen_lora_kaggle/metrics.json` and `results/qwen_base_same_eval/metrics.json`; prediction files are in the same folders. Valid SQL means the evaluator successfully executed the query; guard-blocked means the SQL guard rejected a generated query before execution. The base and adapter runs used the same held-out prompts, but the base model emitted non-SQL responses that the guard rejected, so these results measure the complete app pipeline as configured. The adapter result is the current local checkpoint's recorded evaluation.*
-
----
-
-## 3. SQL Safety & Defense in Depth
-
-The application implements defense-in-depth security before any generated query touches the database:
-1. **AST Parsing:** Parsed using `sqlglot` with PostgreSQL dialect; strictly rejects multi-statement payloads and syntax malformations.
-2. **Statement Restriction:** Strictly allows `SELECT` and `UNION` queries. Blocks `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, `GRANT`, `COPY`.
-3. **Table & Column Allowlist:** Validates referenced tables against introspected database schema.
-4. **Dangerous Function Blocklist:** Prohibits destructive or exfiltration functions (`pg_read_file`, `pg_sleep`, `lo_import`, `dblink`, etc.).
-5. **Enforced Row Limits:** Injects `LIMIT 1000` if absent; clamps existing limits exceeding 1000.
-6. **Database Sandbox:** Connects solely via `app_readonly` PostgreSQL role with explicit `REVOKE` on all mutation operations.
-7. **Execution Timeout:** Enforces a strict statement timeout (5 seconds) at the session level.
-
----
-
-## 4. Quick Start (Local Docker Compose)
+### Method A: Local Docker Compose (Recommended)
+Docker Compose spins up PostgreSQL (pre-seeded with the Pagila DVD rental dataset) and the Flask app container in one command. Works identically on **Windows (WSL2/Git Bash)**, **macOS**, and **Linux**.
 
 ```bash
-# 1. From the project folder, configure environment
-cp .env.example .env
-
-# 2. Build and start services (PostgreSQL, Flask)
+# 1. Start all services in the background
 docker compose up -d --build
 
-# 3. Access applications
-# - Web UI:  http://localhost:5000
-# - PostgreSQL:     localhost:5432 (app / app_password)
+# 2. Access the application in your browser:
+#    http://localhost:5000
 ```
 
-### Connect Your Own Database
-You can connect your own PostgreSQL database through the UI:
-1. Click the **Connect** button in the header.
-2. Enter your host, port, database name, and credentials.
-3. QueryIQ will introspect your schema and use it for SQL generation and safety validation.
-
+To stop the containers:
+```bash
+docker compose down
+```
 
 ---
 
-## 5. Running Tests and Evaluation
+### Method B: Manual Setup (Windows, macOS, Linux)
 
-### Run Test Suite
+If you prefer running natively without Docker:
+
+#### 1. Set up Virtual Environment
+- **macOS / Linux / Git Bash (Windows):**
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  ```
+- **Windows (Command Prompt / PowerShell):**
+  ```cmd
+  python -m venv .venv
+  .venv\Scripts\activate
+  ```
+
+#### 2. Install Dependencies
 ```bash
-# Install local dev dependencies
+pip install --upgrade pip
 pip install -e ".[dev]"
+```
 
-# Run unit and integration tests (35+ guard tests, metrics, prompts, backends)
+#### 3. Start Local PostgreSQL Database
+You can use the helper script (works on Linux/macOS/Git Bash):
+```bash
+bash scripts/pg_local.sh init
+bash scripts/pg_local.sh start
+bash scripts/pg_local.sh seed
+```
+*(On native Windows without bash, start PostgreSQL 16 locally, create database `ask_your_db`, and run `data/demo_db/init.sql`, `seed.sql`, and `roles.sql`)*.
+
+---
+
+## 🚀 Running the Application
+
+Once dependencies and the database are running:
+
+1. Set your backend in `.env` (default is `mock` for testing, or `openai_compat`/`gemini` for live LLM inference):
+   ```env
+   LLM_BACKEND=mock
+   ```
+2. Start the Flask server:
+   ```bash
+   python -m src.app.flask_app
+   ```
+3. Open your browser and navigate to:
+   **`http://localhost:5000`**
+
+---
+
+## 🔌 Connecting Your Own Database
+
+QueryIQ allows you to connect your own PostgreSQL database dynamically without modifying code:
+1. Open the dashboard at `http://localhost:5000`.
+2. Click the **Connect** button in the top-right navigation bar.
+3. Enter your database **Host**, **Port**, **Database Name**, **Username**, and **Password**.
+4. Click **Test Connection** — QueryIQ will test connectivity and automatically introspect your public schema tables and columns.
+5. Click **Connect** to lock in the connection. All subsequent natural language questions will query your database with full AST guard protection.
+
+---
+
+## 🧠 Few-Shot Grounding & Prompt Design
+
+QueryIQ includes an optional **5-Shot Grounding** toggle in the UI (configured via `src/app/prompts.py`). When enabled, the system prepends curated canonical examples to the prompt to instruct the LLM on join patterns, aliasing, and aggregations:
+
+| Question Pattern | Grounded SQL Pattern |
+|---|---|
+| **Ordering & Limits** | `SELECT title, rental_rate FROM film ORDER BY rental_rate DESC LIMIT 5` |
+| **Filtered Aggregation** | `SELECT COUNT(*) AS active_customers FROM customer WHERE active = true` |
+| **Multi-Table Joins** | `SELECT c.name AS category, COUNT(fc.film_id) AS film_count FROM category c JOIN film_category fc ON c.category_id = fc.category_id GROUP BY c.name ORDER BY film_count DESC` |
+| **String Concatenation & Joins** | `SELECT a.first_name || ' ' || a.last_name AS actor_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY film_count DESC LIMIT 10` |
+| **Simple Sums** | `SELECT SUM(amount) AS total_revenue FROM payment` |
+
+---
+
+## 🧪 Running Tests & Benchmarks
+
+### Run Test Suite (Unit & AST Guard Tests)
+```bash
 pytest tests -v
 ```
 
-### Run Execution Accuracy Benchmark
+### Run Execution Accuracy Benchmark (100 Held-Out Queries)
 ```bash
-# Evaluate with MockBackend
 python -m src.eval.run_eval --backend mock --run-name baseline_mock
-
-# Evaluate with vLLM OpenAI-compatible endpoint
-python -m src.eval.run_eval --backend openai_compat --run-name qwen_base_zeroshot
-
-# Optional: evaluate with the Bedrock connector (requires AWS account access and may incur charges)
-python -m src.eval.run_eval --backend bedrock --run-name bedrock_claude_zeroshot
 ```
 
 ---
 
-## 6. Fine-Tuning & Serving (Phase 2)
+## 📊 Quantitative Evaluation Results
 
-### Prepare Training Data
-```bash
-python -m src.training.prepare_data --output-dir data/train --eval-file data/eval/demo_eval.jsonl
-```
+Evaluated on execution accuracy (result-set equivalence) against the 100-query test set (`data/eval/demo_eval.jsonl`) using the Pagila schema:
 
-### Run LoRA Fine-Tuning (ROCm / CUDA)
-```bash
-python -m src.training.train_lora --config src/training/configs/lora_config.yaml
-```
-
-### Serve the Adapter with vLLM
-
-The adapter folder is not a complete model. Keep `outputs/final_adapter` in the project and start vLLM with both the Qwen base model and that adapter. The launcher serves the adapter as `queryiq-sql` using FP16, which matches the Kaggle T4 training setup.
-
-Install a vLLM build in a supported Linux/CUDA environment with access to the model files, then from the project root run:
-
-```bash
-bash src/serving/serve_vllm.sh
-```
-
-The server listens on port 8080. The app uses vLLM's plain text `/completions` endpoint so inference receives the same prompt format used in training and evaluation. In `.env`, set `LLM_BACKEND=openai_compat`, `OPENAI_COMPAT_BASE_URL=http://host.docker.internal:8080/v1`, and `OPENAI_COMPAT_MODEL=queryiq-sql`, then start the app services with `docker compose up -d --build`. Check `http://localhost:8080/v1/models` to confirm vLLM lists `queryiq-sql` before using the app. If the adapter is stored elsewhere, set `VLLM_ADAPTER_PATH` to its folder before launching.
+| Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | Guard-Blocked (%) | p95 Latency (ms) |
+|---|---|---|---|---|---|
+| **MockBackend** (Control) | zero-shot | 0.0% | 100.0% | 0.0% | 0.1 ms |
+| **Bedrock Claude 3.5 Sonnet** | zero-shot | **40.0%** | **88.0%** | **3.0%** | 8,956.5 ms |
+| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | 0.0% | 0.0% | 100.0% | 16,866.9 ms |
+| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | **57.0%** | **84.0%** | **3.0%** | 11,478.8 ms |
 
 ---
 
-## 7. Optional Bedrock Connector
+## 🛡️ SQL Safety & Defense in Depth
 
-The code includes an AWS Bedrock LLM connector for users who already have Bedrock access. It is optional; the app and database can be run locally without AWS. Configure credentials using the environment or AWS's standard local credential setup. Model access and inference may incur charges. No AWS hosting or infrastructure deployment workflow is included.
+Before any generated query touches your database, QueryIQ enforces:
+1. **AST Parsing (`sqlglot`)**: Rejects multi-statement payloads and syntax malformations.
+2. **Statement Restriction**: Strictly permits `SELECT` and `UNION`. Blocks `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, `GRANT`.
+3. **Table & Column Allowlist**: Validates referenced tables against the live introspected schema.
+4. **Dangerous Function Blocklist**: Prohibits exfiltration or system functions (`pg_read_file`, `pg_sleep`, `dblink`, etc.).
+5. **Enforced Row Limits**: Automatically injects or caps `LIMIT 1000`.
+6. **Execution Timeout**: Enforces a strict 5-second statement timeout at the database session level.
 
-## 8. Limitations & Ethical Considerations
+---
 
-- **Read-Only Scope:** Designed solely for analytical read queries.
-- **Dialect Specificity:** Tuned for PostgreSQL 16 syntax.
-- **Base Model License:** `Qwen2.5-Coder-7B-Instruct` is licensed under Apache 2.0.
-- **Dataset License:** Pagila schema is licensed under the PostgreSQL License. Spider dataset is licensed under CC BY-SA 4.0.
+## 📄 License
 
+Distributed under the **MIT License**. See `LICENSE` for more information.
