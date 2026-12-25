@@ -7,8 +7,8 @@ import streamlit as st
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 
-st.set_page_config(page_title="Ask Your Database 🔍", layout="wide")
-st.title("Ask Your Database 🔍")
+st.set_page_config(page_title="Ask Your Database", layout="wide")
+st.title("Ask Your Database")
 st.caption("Type a question in plain English. The AI generates SQL, runs it, and shows you a chart.")
 
 # Sidebar
@@ -21,9 +21,9 @@ with st.sidebar:
     # health check
     try:
         health = requests.get(f"{API_BASE_URL}/health", timeout=3).json()
-        st.success(f"✅ API online — model: `{health.get('backend', 'unknown')}`")
+        st.success(f"[OK] API online — model: `{health.get('backend', 'unknown')}`")
     except Exception:
-        st.error("❌ API unreachable")
+        st.error("[ERROR] API unreachable")
 
 # Example questions
 st.subheader("Example questions")
@@ -51,8 +51,8 @@ if selected_example:
 
 question = st.text_input("Your question:", value=st.session_state.get("question", ""), key="question_input")
 col_ask, col_clear = st.columns([1, 5])
-ask = col_ask.button("🔍 Ask", type="primary")
-if col_clear.button("🔄 Clear"):
+ask = col_ask.button("Ask", type="primary")
+if col_clear.button("Clear"):
     st.session_state["question"] = ""
     st.rerun()
 
@@ -65,7 +65,7 @@ if ask and question.strip():
                 timeout=30
             )
             if resp.status_code == 400:
-                st.error(f"🚫 Query blocked: {resp.json().get('detail', 'unsafe query')}")
+                st.error(f"[BLOCKED] Query blocked: {resp.json().get('detail', 'unsafe query')}")
             elif resp.status_code != 200:
                 st.error(f"API error {resp.status_code}: {resp.text}")
             else:
@@ -73,7 +73,7 @@ if ask and question.strip():
                 if show_sql:
                     with st.expander("Generated SQL", expanded=True):
                         st.code(data["sql"], language="sql")
-                st.caption(f"⏱ {data['latency_ms']:.0f} ms | backend: `{data['backend']}`")
+                st.caption(f"Latency: {data['latency_ms']:.0f} ms | backend: `{data['backend']}`")
                 if data.get("blocked"):
                     st.warning(f"Query was blocked: {data.get('block_reason')}")
                 elif data.get("rows"):

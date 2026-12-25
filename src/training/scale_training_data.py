@@ -208,7 +208,7 @@ def main():
             sim = _similarity(pair["question"], eq)
             assert sim < THRESHOLD, f"Violation: {pair['question']} ~ {eq}"
 
-    print(f"✅ Verified 0 overlaps after removal. Clean dataset count: {len(clean_pairs)}")
+    print(f"[OK] Verified 0 overlaps after removal. Clean dataset count: {len(clean_pairs)}")
 
     # Shuffle and split train/val
     random.shuffle(clean_pairs)

@@ -1029,13 +1029,13 @@ def filter_leakage(pairs: list[dict], eval_questions: list[str], threshold: floa
             clean.append(pair)
 
     if removed:
-        print(f"⚠️ Leakage Guard: Removed {len(removed)} examples exceeding similarity threshold {threshold}:")
+        print(f"[WARNING] Leakage Guard: Removed {len(removed)} examples exceeding similarity threshold {threshold}:")
         for tq, eq, r in removed[:10]:
             print(f"   - Removed '{tq}' (matches eval '{eq}' with ratio {r:.2f})")
         if len(removed) > 10:
             print(f"   - ... and {len(removed) - 10} more.")
     else:
-        print("✅ Leakage Guard: 0 leaking examples found. All training questions are clean.")
+        print("[OK] Leakage Guard: 0 leaking examples found. All training questions are clean.")
 
     # Verification: assert 0 leakage in retained set
     for pair in clean:
@@ -1100,7 +1100,7 @@ def main() -> None:
     if eval_questions:
         print("Running leakage guard...")
         training_candidate_pairs = filter_leakage(SYNTHETIC_PAIRS, eval_questions)
-        print(f"✅ Leakage guard passed. Clean dataset size: {len(training_candidate_pairs)}")
+        print(f"[OK] Leakage guard passed. Clean dataset size: {len(training_candidate_pairs)}")
 
     # Load schema description
     schema_path = Path(args.schema_description)
@@ -1133,8 +1133,8 @@ def main() -> None:
     train_path.write_text("\n".join(json.dumps(p) for p in train_pairs) + "\n")
     val_path.write_text("\n".join(json.dumps(p) for p in val_pairs) + "\n")
 
-    print(f"✅ Wrote {len(train_pairs)} train examples to {train_path}")
-    print(f"✅ Wrote {len(val_pairs)} val examples to {val_path}")
+    print(f"[OK] Wrote {len(train_pairs)} train examples to {train_path}")
+    print(f"[OK] Wrote {len(val_pairs)} val examples to {val_path}")
 
 
 if __name__ == "__main__":

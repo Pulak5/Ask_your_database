@@ -296,7 +296,7 @@ def main():
     }
     (output_path / "run_metadata.json").write_text(json.dumps(run_metadata, indent=2))
 
-    print("✅ Training complete.")
+    print("[OK] Training complete.")
 
 
 if __name__ == "__main__":

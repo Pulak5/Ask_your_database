@@ -1284,7 +1284,7 @@
 
         function showToast(message, isError = false) {
             const toast = document.getElementById('toast');
-            toast.textContent = isError ? '❌ ' + message : '✓ ' + message;
+            toast.textContent = isError ? '[ERROR] ' + message : '[OK] ' + message;
             toast.style.display = 'block';
             setTimeout(() => {
                 toast.style.display = 'none';
