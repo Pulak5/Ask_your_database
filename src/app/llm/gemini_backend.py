@@ -6,9 +6,9 @@ import time
 
 from .base import LLMBackend, LLMResponse
 
-DEFAULT_PRIMARY_MODEL = "gemini-3.7-flash"
+DEFAULT_PRIMARY_MODEL = "gemini-4-hydrogen"
 DEFAULT_FALLBACK_MODELS = (
-    "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.1-flash-lite"
+    "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash"
 )
 
 
@@ -102,10 +102,14 @@ class GeminiBackend(LLMBackend):
         timeout_seconds: float | None = None,
         total_timeout_seconds: float | None = None,
         retry_backoff_seconds: float = 1.0,
+        thinking_level: str | None = None,
     ) -> None:
         self.api_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         raw_primary = model_id or os.getenv("GEMINI_MODEL_ID") or DEFAULT_PRIMARY_MODEL
         self._model_id = normalize_model_id(raw_primary) or DEFAULT_PRIMARY_MODEL
+        self._thinking_level = (
+            thinking_level if thinking_level is not None else os.getenv("GEMINI_THINKING_LEVEL", "")
+        ).strip().lower() or None
 
         if fallback_models is None:
             env_fallbacks = os.getenv("GEMINI_FALLBACK_MODELS")
@@ -181,10 +185,26 @@ class GeminiBackend(LLMBackend):
 
                 try:
                     t0 = time.perf_counter()
-                    response = self._client.models.generate_content(
-                        model=model_name,
-                        contents=prompt,
-                    )
+                    call_kwargs: dict[str, object] = {
+                        "model": model_name,
+                        "contents": prompt,
+                    }
+                    # Pass optional thinking_level only when explicitly configured and supported
+                    # by the installed google-genai SDK (and never set custom temperature/top_p/top_k).
+                    if self._thinking_level:
+                        try:
+                            from google.genai import types
+
+                            thinking_cls = getattr(types, "ThinkingConfig", None)
+                            config_cls = getattr(types, "GenerateContentConfig", None)
+                            if thinking_cls is not None and config_cls is not None:
+                                call_kwargs["config"] = config_cls(
+                                    thinking_config=thinking_cls(thinking_level=self._thinking_level)
+                                )
+                        except Exception:
+                            pass
+
+                    response = self._client.models.generate_content(**call_kwargs)
                     latency_ms = (time.perf_counter() - t0) * 1000.0
                     raw_text = response.text or ""
                     sql_text = _extract_sql(raw_text)

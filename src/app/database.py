@@ -43,13 +43,15 @@ def execute_query(
     sql: str,
     conn_url: str,
     timeout_seconds: int = 5,
-    connect_timeout: int = 3,
+    connect_timeout: int | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Execute SQL query safely with statement timeout.
 
     Returns:
         (column_names, list_of_row_dicts)
     """
+    if connect_timeout is None:
+        connect_timeout = int(os.getenv("DB_CONNECT_TIMEOUT_SECONDS", "12"))
     timeout_ms = timeout_seconds * 1000
     with psycopg.connect(conn_url, row_factory=dict_row, connect_timeout=connect_timeout) as conn:
         with conn.cursor() as cur:

@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import os
+import secrets
+import threading
 import time
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
 
 from .charts import generate_plotly_fig, pick_chart
 from .database import execute_query, get_admin_conn_url, get_readonly_conn_url
 from .llm.factory import get_backend
+from .llm.gemini_backend import GeminiBackend
 from .prompts import FEW_SHOT_EXAMPLES, build_prompt
 from .schema import get_known_tables, get_schema_text
 from .sql_guard import guard
@@ -18,12 +21,72 @@ from .sql_guard import guard
 load_dotenv()
 
 app = Flask(__name__, template_folder="templates")
+app.secret_key = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Thread-safe in-memory IP counter for free host-key usage
+_ip_usage_lock = threading.Lock()
+_ip_free_usage: dict[str, int] = {}
 
 FALLBACK_TABLES = [
     "country", "city", "address", "customer", "language",
     "category", "film", "film_category", "actor", "film_actor",
     "store", "staff", "inventory", "rental", "payment",
 ]
+
+
+def _get_free_questions_limit() -> int:
+    raw = os.getenv("FREE_QUESTIONS_LIMIT", "1").strip()
+    try:
+        return int(raw)
+    except ValueError:
+        return 1
+
+
+def _allow_custom_db() -> bool:
+    raw = os.getenv("ALLOW_CUSTOM_DB", "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def _get_client_ip() -> str:
+    forwarded = (request.headers.get("X-Forwarded-For") or "").strip()
+    if forwarded:
+        return forwarded.split(",", 1)[0].strip()
+    return request.remote_addr or "unknown"
+
+
+def _get_free_usage_state() -> tuple[int, int | None]:
+    """Return (limit, remaining). remaining is None when unlimited (< 0)."""
+    limit = _get_free_questions_limit()
+    if limit < 0:
+        return limit, None
+
+    cookie_used = int(session.get("queryiq_free_used", 0) or 0)
+    ip = _get_client_ip()
+    with _ip_usage_lock:
+        ip_used = _ip_free_usage.get(ip, 0)
+
+    used = max(cookie_used, ip_used)
+    return limit, max(0, limit - used)
+
+
+def _consume_free_question() -> tuple[int, int | None]:
+    """Increment both signed session cookie and per-IP counter."""
+    limit = _get_free_questions_limit()
+    if limit < 0:
+        return limit, None
+
+    cookie_used = int(session.get("queryiq_free_used", 0) or 0) + 1
+    session["queryiq_free_used"] = cookie_used
+
+    ip = _get_client_ip()
+    with _ip_usage_lock:
+        ip_used = _ip_free_usage.get(ip, 0) + 1
+        _ip_free_usage[ip] = ip_used
+
+    used = max(cookie_used, ip_used)
+    return limit, max(0, limit - used)
 
 
 def _get_backend_model(backend: object) -> str:
@@ -35,6 +98,11 @@ def _get_backend_model(backend: object) -> str:
     if isinstance(model_id, str) and model_id:
         return model_id
     return getattr(backend, "name", "unknown")
+
+
+def _get_user_api_key() -> str:
+    """Read optional BYOK header without logging or echoing it."""
+    return (request.headers.get("X-Gemini-Api-Key") or "").strip()
 
 
 @app.errorhandler(HTTPException)
@@ -54,9 +122,7 @@ def handle_unexpected_exception(exc: Exception):
 def _parse_json_body() -> dict | None:
     """Safely parse a JSON request body, returning None if malformed."""
     data = request.get_json(silent=True)
-    if data is None:
-        return None
-    if not isinstance(data, dict):
+    if data is None or not isinstance(data, dict):
         return None
     return data
 
@@ -82,7 +148,44 @@ def health():
     except Exception as exc:
         backend_name = f"error: {exc}"
         model_name = None
-    return jsonify({"status": "ok", "backend": backend_name, "model": model_name})
+
+    limit, remaining = _get_free_usage_state()
+    using_custom_key = bool(_get_user_api_key())
+    return jsonify({
+        "status": "ok",
+        "backend": backend_name,
+        "model": model_name,
+        "free_questions_limit": limit,
+        "free_questions_remaining": remaining,
+        "using_custom_key": using_custom_key,
+        "allow_custom_db": _allow_custom_db(),
+    })
+
+
+@app.route("/api/verify-key", methods=["POST"])
+def verify_key():
+    """Verify a visitor-supplied Gemini API key without storing or logging it."""
+    user_key = _get_user_api_key()
+    if not user_key:
+        return jsonify({"valid": False, "detail": "No API key provided."}), 400
+
+    try:
+        temp_backend = GeminiBackend(api_key=user_key)
+        resp = temp_backend.generate_sql("Output only: SELECT 1;")
+        return jsonify({
+            "valid": True,
+            "model": resp.model_id or temp_backend.primary_model,
+        })
+    except Exception as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if "authentication failed" in low or "401" in low or "403" in low or "api_key_invalid" in low:
+            return jsonify({"valid": False, "detail": "Invalid Gemini API key. Check the key and try again."}), 401
+        if "429" in low or "quota" in low or "rate limit" in low:
+            return jsonify({"valid": False, "detail": "Key is valid but quota/rate limit is exceeded (HTTP 429)."}), 429
+        if "503" in low or "high demand" in low or "unavailable" in low:
+            return jsonify({"valid": False, "detail": "Gemini is temporarily under high demand (HTTP 503). Try again shortly."}), 503
+        return jsonify({"valid": False, "detail": f"Key verification failed: {msg}"}), 400
 
 
 @app.route("/api/schema")
@@ -99,11 +202,13 @@ def schema():
 
 @app.route("/api/connect", methods=["POST"])
 def connect():
-    """Accept a PostgreSQL connection URL, test it, and introspect the schema.
+    """Accept a PostgreSQL connection URL, test it, and introspect the schema."""
+    if not _allow_custom_db():
+        return jsonify({
+            "success": False,
+            "reason": "Custom database connections are disabled on this hosted demo.",
+        }), 403
 
-    Expected JSON body: { conn_url: "postgresql://user:pass@host:port/db" }
-    Returns: { success: bool, reason: str | None, tables: list[str] | None, schema_text: str | None }
-    """
     data = _parse_json_body()
     if data is None:
         return jsonify({"success": False, "reason": "Invalid JSON body"}), 400
@@ -115,7 +220,8 @@ def connect():
     try:
         import psycopg
 
-        with psycopg.connect(conn_url, connect_timeout=3) as conn:
+        connect_timeout = int(os.getenv("DB_CONNECT_TIMEOUT_SECONDS", "12"))
+        with psycopg.connect(conn_url, connect_timeout=connect_timeout) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 cur.execute("""
@@ -159,8 +265,33 @@ def ask():
     if not question:
         return jsonify({"detail": "Question is required"}), 400
 
+    user_key = _get_user_api_key()
+    using_custom_key = bool(user_key)
+    backend_env = os.getenv("LLM_BACKEND", "mock").lower().strip()
+    limit, remaining = _get_free_usage_state()
+
+    # Enforce host-key free limit only when NOT using BYOK, NOT mock, and limit >= 0
+    enforce_limit = (not using_custom_key) and (backend_env != "mock") and (limit >= 0)
+    if enforce_limit and remaining is not None and remaining <= 0:
+        msg = (
+            "You've used your 1 free question. Enter your own free Gemini API key to continue."
+            if limit == 1
+            else f"You've used your {limit} free questions. Enter your own free Gemini API key to continue."
+        )
+        return jsonify({
+            "detail": msg,
+            "code": "API_KEY_REQUIRED",
+            "free_questions_limit": limit,
+            "free_questions_remaining": 0,
+            "using_custom_key": False,
+        }), 402
+
     try:
-        backend = get_backend()
+        if using_custom_key:
+            # Request-scoped GeminiBackend — never mutate a shared global backend
+            backend = GeminiBackend(api_key=user_key)
+        else:
+            backend = get_backend()
     except Exception as exc:
         return jsonify({"detail": f"LLM backend configuration error: {exc}"}), 500
 
@@ -168,6 +299,8 @@ def ask():
 
     # Determine which DB to use: user-supplied connection URL or default
     conn_url = (data.get("conn_url") or "").strip() or None
+    if conn_url and not _allow_custom_db():
+        return jsonify({"detail": "Custom database connections are disabled on this hosted demo."}), 403
 
     # Introspect or use fallback tables
     try:
@@ -193,6 +326,10 @@ def ask():
         model_used = llm_response.model_id or configured_model
     except Exception as exc:
         return jsonify({"detail": f"LLM generation failed: {exc}"}), 500
+
+    # Consume free question only AFTER successful LLM generation
+    if enforce_limit:
+        limit, remaining = _consume_free_question()
 
     fallback_used = bool(configured_model and model_used and model_used != configured_model)
 
@@ -234,6 +371,9 @@ def ask():
         "backend": backend.name,
         "model_used": model_used,
         "fallback_used": fallback_used,
+        "free_questions_limit": limit,
+        "free_questions_remaining": remaining,
+        "using_custom_key": using_custom_key,
         "blocked": False,
         "block_reason": None,
     })

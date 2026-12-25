@@ -950,6 +950,10 @@
                 <span id="backendBadge">{{ model_name }}</span>
                 <span class="fallback-tag d-none" id="fallbackBadge">Fallback</span>
             </span>
+            <button class="pill" id="apiKeyBtn" type="button" title="Configure your Gemini API key">
+                <span class="dot warn" id="apiKeyDot"></span>
+                <span id="apiKeyLabel">API Key</span>
+            </button>
             <button class="btn" id="openSchemaBtn" type="button">
                 <i class="fa-solid fa-table-columns"></i>
                 <span class="hide-sm">Schema</span>
@@ -1035,15 +1039,20 @@
                 </div>
             </form>
 
-            <!-- Inline Error Banner with Retry -->
+            <!-- Inline Error Banner with Retry / Add Key -->
             <div id="errorBanner" class="error-banner d-none" role="alert">
                 <div class="error-banner-body">
                     <i class="fa-solid fa-circle-exclamation"></i>
                     <span id="errorMessage"></span>
                 </div>
-                <button type="button" class="btn" id="retryBtn">
-                    <i class="fa-solid fa-rotate-right"></i> Retry
-                </button>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                    <button type="button" class="btn d-none" id="errorKeyBtn">
+                        <i class="fa-solid fa-key"></i> Enter Key
+                    </button>
+                    <button type="button" class="btn" id="retryBtn">
+                        <i class="fa-solid fa-rotate-right"></i> Retry
+                    </button>
+                </div>
             </div>
 
             <!-- Empty State -->
@@ -1168,6 +1177,16 @@
                         </div>
                     </div>
                     <div id="connectStatus" class="connect-status d-none"></div>
+                    <details style="margin-top:4px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--bg-input);padding:8px 10px;">
+                        <summary style="cursor:pointer;font-size:0.78rem;font-weight:600;color:var(--text-secondary);">
+                            <i class="fa-solid fa-circle-question" style="color:var(--accent-hover);margin-right:5px;"></i> Using a Local or Cloud Database?
+                        </summary>
+                        <ul style="margin:8px 0 2px 18px;font-size:0.74rem;color:var(--text-muted);line-height:1.55;display:flex;flex-direction:column;gap:5px;">
+                            <li><strong>Localhost (<code>localhost:5432</code>)</strong> works only when running QueryIQ locally via Docker Compose or Flask — see the <a href="https://github.com/Pulak5/Ask_your_database" target="_blank" rel="noopener" style="color:var(--accent-hover);">GitHub repo</a>.</li>
+                            <li><strong>Cloud DBs (Neon, Supabase, RDS, Railway):</strong> enter the public host, port, and <strong>read-only</strong> credentials (SSL enabled).</li>
+                            <li><strong>Local Postgres from a hosted site:</strong> requires a TCP tunnel forwarding port <code>5432</code>. Always use a read-only DB role and strong password.</li>
+                        </ul>
+                    </details>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn" id="cancelConnectBtn">Cancel</button>
@@ -1196,6 +1215,54 @@
         </div>
     </div>
 
+    <!-- API Key Modal (root-level) -->
+    <div id="apiKeyModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="apiKeyModalTitle">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3 id="apiKeyModalTitle"><i class="fa-solid fa-key" style="color: var(--accent-hover);"></i> Use your own free Gemini API key</h3>
+                <button type="button" class="icon-btn" id="closeApiKeyModalBtn" aria-label="Close modal">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <ol style="margin-left:18px;font-size:0.78rem;color:var(--text-secondary);line-height:1.6;display:flex;flex-direction:column;gap:4px;">
+                    <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent-hover);">Google AI Studio</a> in a new tab and sign in with a Google account.</li>
+                    <li>Go to <strong>Dashboard → API Keys</strong> and click <strong>Create API key</strong> (accepting terms creates a default project; no credit card required for the free tier).</li>
+                    <li>Copy the generated key.</li>
+                    <li>Paste it below and click <strong>Save &amp; Use Key</strong> (or <strong>Test Key</strong> first).</li>
+                </ol>
+                <div class="form-field">
+                    <label for="apiKeyInput">Gemini API Key</label>
+                    <div style="display:flex;gap:6px;">
+                        <input type="password" id="apiKeyInput" class="input" placeholder="AIza..." autocomplete="off">
+                        <button type="button" class="icon-btn" id="toggleApiKeyVisBtn" title="Show or hide key" aria-label="Show or hide key" style="border:1px solid var(--border-strong);width:34px;height:32px;">
+                            <i class="fa-regular fa-eye" id="toggleApiKeyVisIcon"></i>
+                        </button>
+                    </div>
+                </div>
+                <label class="toggle-pill" for="rememberApiKey" style="font-size:0.75rem;">
+                    <span class="switch">
+                        <input type="checkbox" id="rememberApiKey">
+                        <span class="slider"></span>
+                    </span>
+                    <span>Remember in this browser</span>
+                </label>
+                <div id="apiKeyStatus" class="connect-status d-none"></div>
+                <p style="font-size:0.72rem;color:var(--text-dim);line-height:1.45;">
+                    <i class="fa-solid fa-lock" style="margin-right:4px;"></i> Your key stays in your browser and is only sent in request headers to call Gemini. QueryIQ does not save or log it.
+                </p>
+            </div>
+            <div class="modal-footer" style="justify-content:space-between;">
+                <button type="button" class="btn" id="removeApiKeyBtn">Remove Key</button>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn" id="cancelApiKeyBtn">Cancel</button>
+                    <button type="button" class="btn" id="testApiKeyBtn">Test Key</button>
+                    <button type="button" class="btn btn-primary" id="saveApiKeyBtn">Save &amp; Use Key</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast" role="status" aria-live="polite">
         <i class="fa-solid fa-circle-check" id="toastIcon"></i>
@@ -1219,6 +1286,72 @@
             let currentSort = { col: null, asc: true };
             let lastFailedQuestion = null;
             let toastTimer = null;
+            let freeLimit = 1;
+            let freeRemaining = 1;
+
+            const API_KEY_STORAGE_KEY = 'queryiq_gemini_api_key';
+
+            function getStoredApiKey() {
+                try {
+                    return sessionStorage.getItem(API_KEY_STORAGE_KEY)
+                        || localStorage.getItem(API_KEY_STORAGE_KEY)
+                        || '';
+                } catch (_) {
+                    return '';
+                }
+            }
+
+            function isApiKeyRemembered() {
+                try {
+                    return Boolean(localStorage.getItem(API_KEY_STORAGE_KEY));
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function saveStoredApiKey(key, remember) {
+                try {
+                    sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+                    localStorage.removeItem(API_KEY_STORAGE_KEY);
+                    if (key) {
+                        (remember ? localStorage : sessionStorage).setItem(API_KEY_STORAGE_KEY, key);
+                    }
+                } catch (_) {
+                    // ignore storage errors
+                }
+            }
+
+            function updateApiKeyPill() {
+                const dot = document.getElementById('apiKeyDot');
+                const label = document.getElementById('apiKeyLabel');
+                const hasKey = Boolean(getStoredApiKey());
+                dot.classList.remove('warn');
+                if (hasKey) {
+                    label.textContent = 'Using your key';
+                } else if (freeLimit < 0) {
+                    label.textContent = 'API Key';
+                } else if (freeRemaining !== null && freeRemaining > 0) {
+                    dot.classList.add('warn');
+                    label.textContent = `${freeRemaining} free left`;
+                } else {
+                    dot.classList.add('warn');
+                    label.textContent = 'Key required';
+                }
+            }
+
+            function setApiKeyStatus(message, isError) {
+                const el = document.getElementById('apiKeyStatus');
+                el.textContent = message;
+                el.classList.remove('d-none', 'ok', 'err');
+                el.classList.add(isError ? 'err' : 'ok');
+            }
+
+            function openApiKeyModal() {
+                document.getElementById('apiKeyInput').value = getStoredApiKey();
+                document.getElementById('rememberApiKey').checked = isApiKeyRemembered();
+                document.getElementById('apiKeyStatus').classList.add('d-none');
+                openModal('apiKeyModal');
+            }
 
             function escapeHtml(value) {
                 return String(value ?? '')
@@ -1287,6 +1420,70 @@
             });
             document.getElementById('closeConnectModalBtn').addEventListener('click', () => closeModal('connectModal'));
             document.getElementById('cancelConnectBtn').addEventListener('click', () => closeModal('connectModal'));
+
+            // API Key modal buttons
+            document.getElementById('apiKeyBtn').addEventListener('click', openApiKeyModal);
+            document.getElementById('errorKeyBtn').addEventListener('click', openApiKeyModal);
+            document.getElementById('closeApiKeyModalBtn').addEventListener('click', () => closeModal('apiKeyModal'));
+            document.getElementById('cancelApiKeyBtn').addEventListener('click', () => closeModal('apiKeyModal'));
+
+            document.getElementById('toggleApiKeyVisBtn').addEventListener('click', () => {
+                const input = document.getElementById('apiKeyInput');
+                const icon = document.getElementById('toggleApiKeyVisIcon');
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+            });
+
+            document.getElementById('saveApiKeyBtn').addEventListener('click', () => {
+                const key = document.getElementById('apiKeyInput').value.trim();
+                const remember = document.getElementById('rememberApiKey').checked;
+                if (!key) {
+                    setApiKeyStatus('Please paste a Gemini API key first.', true);
+                    return;
+                }
+                saveStoredApiKey(key, remember);
+                updateApiKeyPill();
+                document.getElementById('errorKeyBtn').classList.add('d-none');
+                closeModal('apiKeyModal');
+                showToast('Gemini API key saved in browser.');
+            });
+
+            document.getElementById('removeApiKeyBtn').addEventListener('click', () => {
+                saveStoredApiKey('', false);
+                document.getElementById('apiKeyInput').value = '';
+                updateApiKeyPill();
+                setApiKeyStatus('Custom API key removed from this browser.', false);
+            });
+
+            document.getElementById('testApiKeyBtn').addEventListener('click', async () => {
+                const key = document.getElementById('apiKeyInput').value.trim();
+                if (!key) {
+                    setApiKeyStatus('Please paste a Gemini API key to test.', true);
+                    return;
+                }
+                const btn = document.getElementById('testApiKeyBtn');
+                const orig = btn.textContent;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner"></span> Testing...';
+                try {
+                    const res = await fetch('/api/verify-key', {
+                        method: 'POST',
+                        headers: { 'X-Gemini-Api-Key': key },
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.valid) {
+                        setApiKeyStatus(`Key is valid (verified with ${data.model || 'Gemini'}).`, false);
+                    } else {
+                        setApiKeyStatus(data.detail || 'Key verification failed.', true);
+                    }
+                } catch (err) {
+                    setApiKeyStatus(`Error: ${err.message}`, true);
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = orig;
+                }
+            });
 
             // Schema modal buttons
             async function openSchemaExplorer() {
@@ -1699,9 +1896,13 @@
                 skeleton.classList.remove('d-none');
 
                 try {
+                    const headers = { 'Content-Type': 'application/json' };
+                    const customKey = getStoredApiKey();
+                    if (customKey) headers['X-Gemini-Api-Key'] = customKey;
+
                     const response = await fetch('/api/ask', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: headers,
                         body: JSON.stringify({
                             question: question,
                             few_shot: fewShot,
@@ -1711,8 +1912,21 @@
 
                     const data = await response.json();
                     if (!response.ok) {
+                        if (data.code === 'API_KEY_REQUIRED') {
+                            freeRemaining = 0;
+                            updateApiKeyPill();
+                            document.getElementById('errorKeyBtn').classList.remove('d-none');
+                            openApiKeyModal();
+                        }
                         throw new Error(data.detail || `Request failed (HTTP ${response.status})`);
                     }
+
+                    document.getElementById('errorKeyBtn').classList.add('d-none');
+                    if (typeof data.free_questions_limit === 'number') freeLimit = data.free_questions_limit;
+                    if (data.free_questions_remaining === null || typeof data.free_questions_remaining === 'number') {
+                        freeRemaining = data.free_questions_remaining;
+                    }
+                    updateApiKeyPill();
 
                     lastFailedQuestion = null;
                     currentData = data;
@@ -1790,8 +2004,27 @@
                 }
             });
 
+            async function loadHealth() {
+                try {
+                    const res = await fetch('/api/health');
+                    const data = await res.json();
+                    if (typeof data.free_questions_limit === 'number') freeLimit = data.free_questions_limit;
+                    if (data.free_questions_remaining === null || typeof data.free_questions_remaining === 'number') {
+                        freeRemaining = data.free_questions_remaining;
+                    }
+                    if (data.allow_custom_db === false) {
+                        document.getElementById('connectDbBtn').title = 'Custom DB connections disabled on this demo';
+                    }
+                    updateApiKeyPill();
+                } catch (_) {
+                    updateApiKeyPill();
+                }
+            }
+
             // ---------- Init ----------
             updateHistoryUI();
+            updateApiKeyPill();
+            loadHealth();
             loadSchema(false);
         })();
     </script>

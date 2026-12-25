@@ -1,218 +1,252 @@
 # QueryIQ
-Natural-Language Database Analytics Assistant
 
+Natural-language to read-only PostgreSQL analytics workbench with multi-LLM failover, AST-based SQL safety, interactive Plotly charts, and QLoRA fine-tuning/evaluation tooling.
+
+[![CI](https://github.com/Pulak5/Ask_your_database/actions/workflows/ci.yml/badge.svg)](https://github.com/Pulak5/Ask_your_database/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3.0%2B-000000?logo=flask&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python: 3.11](https://img.shields.io/badge/Python-3.11-green.svg)](https://www.python.org/)
-[![PostgreSQL: 16](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
-
-**QueryIQ** translates plain English business questions into secure, read-only PostgreSQL queries, executes them safely, and instantly presents results with interactive data tables and Plotly visualizations.
 
 ---
 
-## System Architecture
+## Overview & Key Features
 
-![QueryIQ system architecture showing Flask, LLM backends, SQL guard, and PostgreSQL](docs/images/queryiq-system-architecture.svg)
-
----
-
-## Key Features
-
-- **Natural Language Translation**: Ask complex analytical questions in plain English.
-- **Enterprise-Grade SQL Guard**: 8 layers of defense-in-depth security (AST parsing via `sqlglot`, strict `SELECT` enforcement, table/column allowlists, dangerous function blocklisting, row clamping, and session timeouts).
-- **Universal Database Connection**: Connect any PostgreSQL database directly through the UI — QueryIQ automatically introspects schemas and enforces safety rules.
-- **Few-Shot Grounding**: Toggleable 5-shot in-context learning prompting to improve query accuracy on complex schema joins and aggregations.
-- **Interactive Visualizations**: Automatic chart type detection (Bar, Line, Pie, Area, Table) rendered via Plotly.
-- **Fine-Tuned Open-Weights Support**: Optimized for `Qwen/Qwen2.5-Coder-7B-Instruct` via QLoRA fine-tuning.
+- **Natural-language → PostgreSQL**: Ask questions in plain English and inspect the generated SQL, tabular results, and chart in one workspace.
+- **Multi-LLM Backend Abstraction**: Pluggable `LLMBackend` factory supporting:
+  - **Gemini** (`gemini-4-hydrogen` primary) with automatic failover across `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash` on `503`/high demand, `429`/quota, `404`, and timeouts (auth errors fail fast), bounded total deadline, and optional `GEMINI_THINKING_LEVEL`.
+  - **OpenAI-compatible** endpoint (`vLLM`, Ollama, LM Studio) for serving the fine-tuned Qwen LoRA adapter.
+  - **AWS Bedrock** (optional `boto3` import guarded cleanly).
+  - **Mock backend** (`LLM_BACKEND=mock`) for offline dev, tests, and CI.
+- **Defense-in-Depth SQL Guard (`src/app/sql_guard.py`)**: `sqlglot` AST parsing, single-statement `SELECT`/`UNION` enforcement, CTE validation, dangerous function blocklist, schema table allowlist, top-level `LIMIT 1000` injection/capping, 5s `statement_timeout`, and read-only DB role (`app_readonly`).
+- **Modern Dark SQL Workbench UI (`src/app/templates/index.html`)**: Collapsible sidebar with 8 sample questions, schema table chips, and query history; `Ctrl/Cmd + Enter` composer; sliding **5-Shot** and **Show SQL** toggles; sortable/filterable sticky-header table with row numbers and CSV export; **Table** / **Chart** tabs rendering server-side Plotly figures; live **Connect** modal (with separate **Test Connection** and **Connect** actions) and **Schema Explorer** modal; skeleton loading; inline error banner with **Retry**.
+- **Schema Caching**: In-memory 60s TTL cache (`src/app/schema.py`) keyed by connection URL.
+- **QLoRA Fine-Tuning & Eval Pipeline**: End-to-end training script, Kaggle notebook, prediction generator, and execution-accuracy scorer against PostgreSQL.
 
 ---
 
-## Table of Contents
+## Architecture
 
-1. [Prerequisites](#prerequisites)
-2. [Installation & Setup](#installation--setup)
-   - [Method A: Local Docker Compose (Recommended for all OS)](#method-a-local-docker-compose-recommended-for-all-os)
-   - [Method B: Manual Setup (Windows, macOS, Linux)](#method-b-manual-setup-windows-macos-linux)
-3. [Running the Application](#running-the-application)
-4. [Connecting Your Own Database](#connecting-your-own-database)
-5. [Few-Shot Grounding & Prompt Design](#few-shot-grounding--prompt-design)
-6. [Running Tests & Benchmarks](#running-tests--benchmarks)
-7. [Quantitative Evaluation Results](#quantitative-evaluation-results)
-8. [License](#license)
+![QueryIQ system architecture](docs/images/queryiq-system-architecture.svg)
+
+A single **Flask** application (port `5000`) serves both the web UI and JSON API (`/api/*`). Each question flows through: schema introspection (cached) → prompt builder (`src/app/prompts.py`) → LLM backend (with failover) → SQL guard (`src/app/sql_guard.py`) → read-only PostgreSQL execution → chart spec + Plotly figure generation (`src/app/charts.py`).
 
 ---
 
-## Prerequisites
+## Tech Stack
 
-Before you begin, ensure you have installed:
-- **Python 3.11+**
-- **Docker & Docker Compose** (if using Docker method)
-- **PostgreSQL 16+** (if running locally without Docker)
+| Layer | Technologies |
+| --- | --- |
+| **App & UI** | Flask, Gunicorn, Jinja2, Plotly.js, Prism.js |
+| **Database** | PostgreSQL 16 (Pagila demo schema), `psycopg` v3, SQLAlchemy |
+| **LLM Backends** | `google-genai` (Gemini 4 Hydrogen + failover), `httpx` (OpenAI-compat/vLLM), `boto3` (optional Bedrock), Mock |
+| **Security & Viz** | `sqlglot` AST guard, read-only DB role, Plotly (`plotly`) |
+| **ML & Eval** | PyTorch, `transformers`, `peft`, `trl`, `bitsandbytes`, `datasets`, vLLM |
+| **Infra & CI** | Docker, Docker Compose, GitHub Actions (`ruff`, `pytest`, Docker build) |
 
 ---
 
-## Installation & Setup
+## Quickstart
 
-### Clone the Repository
+### Prerequisites
+- Python **3.11+**
+- **Docker** (for PostgreSQL or full Compose stack)
+
+### 1. Clone & Configure
 
 ```bash
-git clone https://github.com/Pulak5/ask_your_database.git
-cd ask_your_database
-```
-
-### Configure Environment Variables
-
-Copy the template and configure your keys/settings:
-
-```bash
+git clone https://github.com/Pulak5/Ask_your_database.git
+cd Ask_your_database
 cp .env.example .env
 ```
 
----
-
-### Method A: Local Docker Compose (Recommended)
-
-Docker Compose spins up PostgreSQL (pre-seeded with the Pagila DVD rental dataset) and the Flask app container in one command. Works identically on **Windows (WSL2/Git Bash)**, **macOS**, and **Linux**.
+### Option A: Hybrid Local Dev (Docker Postgres + Local Flask)
 
 ```bash
-# 1. Start all services in the background
-docker compose up -d --build
+# Start only PostgreSQL (pre-seeded with Pagila + app_readonly role)
+docker compose up -d db
 
-# 2. Access the application in your browser:
-#    http://localhost:5000
-```
-
-To stop the containers:
-
-```bash
-docker compose down
-```
-
----
-
-### Method B: Manual Setup (Windows, macOS, Linux)
-
-If you prefer running natively without Docker:
-
-**1. Set up Virtual Environment**
-
-- macOS / Linux / Git Bash (Windows):
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-- Windows (Command Prompt / PowerShell):
-```cmd
+# Install dependencies in a virtual environment
 python -m venv .venv
-.venv\Scripts\activate
-```
-
-**2. Install Dependencies**
-
-```bash
-pip install --upgrade pip
+source .venv/bin/activate   # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+
+# Run Flask on http://localhost:5000
+python -m src.app.flask_app
 ```
 
-**3. Start Local PostgreSQL Database**
+### Option B: Full Docker Compose
 
-You can use the helper script (works on Linux/macOS/Git Bash):
+`docker-compose.yml` automatically overrides `DATABASE_URL` inside the app container to target `db:5432`, so your `.env` can keep `localhost:5432` for Option A.
 
 ```bash
-bash scripts/pg_local.sh init
-bash scripts/pg_local.sh start
-bash scripts/pg_local.sh seed
+docker compose up -d --build
+# Open http://localhost:5000
 ```
 
-*(On native Windows without bash, start PostgreSQL 16 locally, create database `ask_your_db`, and run `data/demo_db/init.sql`, `seed.sql`, and `roles.sql`)*.
+Stop services with `docker compose down`.
 
----
+### Demo / Mock Mode (No API Key Required)
 
-## Running the Application
-
-Once dependencies and the database are running:
-
-1. Set your backend in `.env` (default is `mock` for testing, or `openai_compat`/`gemini` for live LLM inference):
-   ```env
-   LLM_BACKEND=mock
-   ```
-2. Start the Flask server:
-   ```bash
-   python -m src.app.flask_app
-   ```
-3. Open your browser and navigate to:
-   **http://localhost:5000**
-
----
-
-## Connecting Your Own Database
-
-QueryIQ allows you to connect your own PostgreSQL database dynamically:
-
-1. Open the dashboard at `http://localhost:5000`.
-2. Click the **Connect** button in the top-right navigation bar.
-3. Enter your database **Host**, **Port**, **Database Name**, **Username**, and **Password**.
-4. Click **Test Connection** — QueryIQ tests connectivity and introspects your schema.
-5. Click **Connect** to save the connection. All subsequent questions query your database safely.
-
----
-
-## Few-Shot Grounding & Prompt Design
-
-QueryIQ includes an optional **5-Shot Grounding** toggle in the UI (configured via `src/app/prompts.py`). When enabled, the system prepends curated canonical examples to prompt the LLM on join patterns, aliasing, and aggregations:
-
-| Question Pattern | Grounded SQL Pattern |
-|---|---|
-| **Ordering & Limits** | `SELECT title, rental_rate FROM film ORDER BY rental_rate DESC LIMIT 5` |
-| **Filtered Aggregation** | `SELECT COUNT(*) AS active_customers FROM customer WHERE active = true` |
-| **Multi-Table Joins** | `SELECT c.name AS category, COUNT(fc.film_id) AS film_count FROM category c JOIN film_category fc ON c.category_id = fc.category_id GROUP BY c.name ORDER BY film_count DESC` |
-| **String Concatenation & Joins** | `SELECT a.first_name || ' ' || a.last_name AS actor_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY film_count DESC LIMIT 10` |
-| **Simple Sums** | `SELECT SUM(amount) AS total_revenue FROM payment` |
-
----
-
-## Running Tests & Benchmarks
-
-### Run Test Suite
+Set `LLM_BACKEND=mock` in `.env` (or pass it in the shell):
 
 ```bash
-pytest tests -v
+LLM_BACKEND=mock python -m src.app.flask_app
 ```
 
-### Run Execution Accuracy Benchmark
+---
+
+## Configuration
+
+All runtime settings are configured via environment variables (see [.env.example](.env.example)):
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `LLM_BACKEND` | `gemini` | One of `gemini`, `mock`, `openai_compat`, `bedrock` |
+| `GEMINI_API_KEY` | — | Google AI Studio / Gemini API key |
+| `GEMINI_MODEL_ID` | `gemini-4-hydrogen` | Primary Gemini model (`models/` prefix stripped automatically) |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash` | Comma-separated failover order (`""` disables fallbacks) |
+| `GEMINI_TIMEOUT_SECONDS` | `20` | Per-request Gemini SDK timeout (seconds) |
+| `GEMINI_TOTAL_TIMEOUT_SECONDS` | `45` | Overall failover deadline across candidates (seconds) |
+| `GEMINI_THINKING_LEVEL` | *(unset)* | Optional `low` \| `medium` \| `high` \| `xhigh` when supported by SDK |
+| `DATABASE_URL` | `postgresql://app:app_password@localhost:5432/ask_your_db` | PostgreSQL connection URL |
+| `APP_READONLY_USER` | `app_readonly` | Read-only PostgreSQL role for executing generated SQL |
+| `APP_READONLY_PASSWORD` | `app_readonly_password` | Read-only role password |
+| `APP_PORT` | `5000` | Exposed application port |
+| `QUERY_TIMEOUT_SECONDS` | `5` | Per-query `SET LOCAL statement_timeout` |
+| `OPENAI_COMPAT_BASE_URL` | `http://host.docker.internal:8080/v1` | OpenAI-compatible/vLLM endpoint |
+| `OPENAI_COMPAT_MODEL` | `queryiq-sql` | Served model name |
+| `AWS_REGION` / `BEDROCK_MODEL_ID` | `us-east-1` / — | Optional AWS Bedrock configuration |
+
+---
+
+## API Reference
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Renders the QueryIQ SQL Workbench UI |
+| `GET` | `/api/health` | Returns `{"status": "ok", "backend": ..., "model": ...}` (no secrets) |
+| `GET` | `/api/schema` | Returns introspected `tables` and formatted `schema_text` (cached) |
+| `POST` | `/api/connect` | Body: `{"conn_url": "postgresql://..."}`. Validates connection & returns `success`, `tables`, `schema_text` |
+| `POST` | `/api/ask` | Body: `{"question": "...", "few_shot": false, "conn_url": null}`. Returns `sql`, `columns`, `rows`, `chart`, `plotly_fig`, `latency_ms`, `backend`, `model_used`, `fallback_used` |
+
+All `/api/*` errors return structured JSON (`{"detail": "..."}` or `{"success": false, "reason": "..."}`).
+
+---
+
+## Fine-Tuning, Evaluation & Serving
+
+### Training (Kaggle QLoRA)
+- Notebook: [notebooks/queryiq_kaggle_lora.ipynb](notebooks/queryiq_kaggle_lora.ipynb)
+- Guide: [notebooks/KAGGLE_TRAINING.md](notebooks/KAGGLE_TRAINING.md)
+- Config: [src/training/configs/lora_config.yaml](src/training/configs/lora_config.yaml) (`Qwen/Qwen2.5-Coder-7B-Instruct`, 4-bit NF4, LoRA `r=16`, `alpha=32`)
 
 ```bash
+python -m src.training.prepare_data --help
+python -m src.training.train_lora --config src/training/configs/lora_config.yaml
+```
+
+### Evaluation (Execution Accuracy on 100 Held-Out Queries)
+
+```bash
+# Direct backend evaluation
 python -m src.eval.run_eval --backend mock --run-name baseline_mock
+
+# Score saved adapter predictions against seeded PostgreSQL
+python -m src.eval.score_adapter_predictions --predictions-file outputs/fine_tuned_predictions.jsonl --run-name qwen_lora_kaggle
+```
+
+Recorded results (from checked-in artifacts):
+- **MockBackend (control):** `0.0%` exec. accuracy, `100.0%` valid SQL, `0.1 ms` p95 latency.
+- **Bedrock connector (zero-shot, historical artifact):** `40.0%` exec. accuracy, `88.0%` valid SQL, `3.0%` guard-blocked, `8,956.5 ms` p95 latency.
+- **Bedrock connector (few-shot, historical artifact):** `13.0%` exec. accuracy, `51.0%` valid SQL, `0.0%` guard-blocked, `6,471.9 ms` p95 latency.
+- **Qwen2.5-Coder-7B-Instruct (Kaggle LoRA SFT, initial 78-train/9-val run):** `57/100` (`57%`) exec. accuracy, `84%` valid SQL, `3%` guard-blocked.
+
+Full breakdown and failure taxonomy: [docs/RESULTS.md](docs/RESULTS.md) and [docs/ADAPTER_ERROR_ANALYSIS.md](docs/ADAPTER_ERROR_ANALYSIS.md).
+
+### Serving (vLLM OpenAI-Compatible)
+
+```bash
+bash src/serving/serve_vllm.sh
+python -m src.serving.bench_serving --help
 ```
 
 ---
 
-## Quantitative Evaluation Results
+## Project Structure
 
-Evaluated on execution accuracy (result-set equivalence) against the 100-query test set (`data/eval/demo_eval.jsonl`) using the Pagila schema:
-
-| Model | Prompting | Execution Accuracy (%) | Valid SQL (%) | Guard-Blocked (%) | p95 Latency (ms) |
-|---|---|---|---|---|---|
-| **MockBackend** (Control) | zero-shot | 0.0% | 100.0% | 0.0% | 0.1 ms |
-| **Bedrock Claude 3.5 Sonnet** | zero-shot | 40.0% | 88.0% | 3.0% | 8,956.5 ms |
-| **Qwen2.5-Coder-7B-Instruct** (Base) | zero-shot | 0.0% | 0.0% | 100.0% | 16,866.9 ms |
-| **Qwen2.5-Coder-7B-Instruct** (LoRA SFT) | zero-shot | 57.0% | 84.0% | 3.0% | 11,478.8 ms |
+```text
+.
+├── .env.example
+├── .github/workflows/ci.yml
+├── Dockerfile
+├── Makefile
+├── docker-compose.yml
+├── pyproject.toml
+├── requirements.txt
+├── data/
+│   ├── demo_db/          # Pagila init.sql, seed.sql, roles.sql, schema_description.txt
+│   ├── eval/             # 100-query held-out benchmark (demo_eval.jsonl)
+│   └── train/            # train.jsonl, val.jsonl
+├── docs/
+│   ├── ADAPTER_ERROR_ANALYSIS.md
+│   ├── ARCHITECTURE.md
+│   ├── PROGRESS.md
+│   ├── RESULTS.md
+│   └── images/queryiq-system-architecture.svg
+├── notebooks/
+│   ├── KAGGLE_TRAINING.md
+│   └── queryiq_kaggle_lora.ipynb
+├── scripts/
+│   └── pg_local.sh       # Local PostgreSQL helper (init/start/stop/seed)
+├── src/
+│   ├── app/
+│   │   ├── flask_app.py
+│   │   ├── charts.py
+│   │   ├── database.py
+│   │   ├── prompts.py
+│   │   ├── schema.py
+│   │   ├── sql_guard.py
+│   │   ├── llm/          # base, factory, gemini, openai_compat, bedrock, mock
+│   │   └── templates/index.html
+│   ├── eval/             # run_eval, predict_adapter, score_adapter_predictions, metrics
+│   ├── serving/          # serve_vllm.sh, bench_serving.py
+│   └── training/         # train_lora, prepare_data, merge_adapter, pagila_generator, configs
+└── tests/                # unit & integration tests (charts, flask, gemini, mock, prompts, sql_guard, metrics)
+```
 
 ---
 
-## SQL Safety & Defense in Depth
+## Testing & CI
 
-Before any generated query touches your database, QueryIQ enforces:
+```bash
+python -m ruff check src tests
+python -m pytest tests -q --tb=short
+```
 
-1. **AST Parsing (`sqlglot`)**: Rejects multi-statement payloads and syntax malformations.
-2. **Statement Restriction**: Permits only `SELECT` and `UNION`. Blocks `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, `CREATE`, `GRANT`.
-3. **Table & Column Allowlist**: Validates tables against introspected schema.
-4. **Dangerous Function Blocklist**: Prohibits `pg_read_file`, `pg_sleep`, `dblink`, etc.
-5. **Enforced Row Limits**: Injects or caps `LIMIT 1000`.
-6. **Execution Timeout**: Enforces 5-second statement timeout at the database session level.
+`.github/workflows/ci.yml` starts PostgreSQL 16, installs `.[dev]`, runs `ruff check src tests`, seeds the demo database, runs `pytest tests -q --tb=short`, and builds the Docker image.
+
+---
+
+## Security Notes
+
+- Generated queries execute under the **`app_readonly`** PostgreSQL role (`SELECT` only).
+- `sql_guard.py` enforces single-statement `SELECT`/`UNION`, blocks dangerous functions and DDL/DML, validates table names against the active schema, and caps top-level rows at `1000`.
+- Per-query `SET LOCAL statement_timeout` bounds database execution time.
+- `.env` is gitignored; never commit API keys or database passwords.
+
+---
+
+## Troubleshooting
+
+- **Gemini 503 "high demand" or 429 quota:** Automatic failover moves from `GEMINI_MODEL_ID` through `GEMINI_FALLBACK_MODELS`. Check the navbar `Fallback` badge or `model_used` in `/api/ask`.
+- **Gemini 404 model not found:** Verify enabled model IDs for your key with `python -c "from google import genai; print([m.name for m in genai.Client().models.list()])"`.
+- **`localhost:5432` vs `db:5432`:** Use `localhost:5432` when running Flask locally (Option A). Option B (`docker compose up`) automatically overrides `DATABASE_URL` to `db:5432`.
+- **Connect modal:** Use **Test Connection** to verify credentials and table count before clicking **Connect** to switch databases. Close anytime via `×`, **Cancel**, backdrop click, or `Escape`.
 
 ---
 
 ## License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+MIT — see [LICENSE](LICENSE).
