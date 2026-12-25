@@ -30,7 +30,7 @@ Natural-language to read-only PostgreSQL analytics workbench with multi-LLM fail
 
 ## Architecture
 
-![QueryIQ System Architecture](docs\images\queryiq-system-architecture.png)
+![QueryIQ System Architecture](docs/images/queryiq-system-architecture.png)
 
 A single **Flask** application (port `5000`) serves both the web UI and JSON API (`/api/*`). Each question flows through: schema introspection (cached) → prompt builder (`src/app/prompts.py`) → LLM backend (with failover) → SQL guard (`src/app/sql_guard.py`) → read-only PostgreSQL execution → chart spec + Plotly figure generation (`src/app/charts.py`).
 
