@@ -32,7 +32,7 @@ COPY data/ ./data/
 RUN chown -R appuser:appuser /app
 USER appuser
 
-EXPOSE 8000 8501
+EXPOSE 5000
 
-CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["gunicorn", "-w", "2", "--threads", "4", "-b", "0.0.0.0:5000", "--timeout", "60", "src.app.flask_app:app"]
 

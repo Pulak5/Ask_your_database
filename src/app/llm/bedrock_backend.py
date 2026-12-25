@@ -7,10 +7,16 @@ import re
 import time
 from typing import Any
 
-import boto3
-import botocore.exceptions
-
 from .base import LLMBackend, LLMResponse
+
+try:
+    import boto3
+    import botocore.exceptions
+    from botocore.config import Config as BotocoreConfig
+except ImportError:
+    boto3 = None  # type: ignore[assignment]
+    botocore = None  # type: ignore[assignment]
+    BotocoreConfig = None  # type: ignore[assignment]
 
 _FENCE_RE = re.compile(r"```(?:sql)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 
@@ -35,8 +41,15 @@ class BedrockBackend(LLMBackend):
             "BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-6"
         )
         self._region = region or os.getenv("AWS_REGION", "us-east-1")
-        from botocore.config import Config
-        retry_config = Config(retries={"max_attempts": 10, "mode": "adaptive"})
+        if boto3 is None or BotocoreConfig is None:
+            raise RuntimeError(
+                "AWS Bedrock dependencies are not installed. Install 'boto3' to use BedrockBackend."
+            )
+        retry_config = BotocoreConfig(
+            retries={"max_attempts": 2, "mode": "standard"},
+            connect_timeout=5,
+            read_timeout=20,
+        )
         self._client: Any = boto3.client(
             "bedrock-runtime",
             region_name=self._region,
@@ -46,16 +59,17 @@ class BedrockBackend(LLMBackend):
     def generate_sql(self, prompt: str) -> LLMResponse:
         """Generate SQL using Bedrock.
 
-        Tries the Converse API first with exponential backoff on throttling,
+        Tries the Converse API first with bounded backoff on throttling,
         then falls back to the legacy invokeModel API for older model versions.
         """
         t0 = time.perf_counter()
         raw_text = ""
         usage: dict[str, Any] = {}
         last_error: Exception | None = None
+        client_error_cls = botocore.exceptions.ClientError if botocore is not None else Exception
 
-        # --- Attempt 1: Converse API (newer models) with backoff on throttling ---
-        for attempt in range(5):
+        # --- Attempt 1: Converse API (newer models) with bounded backoff ---
+        for attempt in range(2):
             try:
                 response = self._client.converse(
                     modelId=self._model_id,
@@ -67,10 +81,10 @@ class BedrockBackend(LLMBackend):
                 usage = response.get("usage", {})
                 last_error = None
                 break
-            except botocore.exceptions.ClientError as exc:
+            except client_error_cls as exc:
                 code = exc.response.get("Error", {}).get("Code", "")
-                if code in ("ThrottlingException", "TooManyRequestsException", "ModelNotReadyException") and attempt < 4:
-                    time.sleep((2 ** attempt) + 1.0)
+                if code in ("ThrottlingException", "TooManyRequestsException", "ModelNotReadyException") and attempt < 1:
+                    time.sleep(1.5)
                     continue
                 last_error = exc
                 break
@@ -98,7 +112,7 @@ class BedrockBackend(LLMBackend):
                 response_body = json.loads(response["body"].read())
                 raw_text = response_body["content"][0]["text"]
                 usage = response_body.get("usage", {})
-            except botocore.exceptions.ClientError as exc:
+            except client_error_cls as exc:
                 last_error = exc
 
         if last_error is not None and not raw_text:

@@ -28,10 +28,10 @@ def build_candidates() -> list[dict]:
         c.append({"question": f"List films with a rental rate less than or equal to {rate}.", "sql": f"SELECT title, rental_rate FROM film WHERE rental_rate <= {rate} ORDER BY rental_rate ASC, title;"})
 
     # Lengths
-    for l in [60, 75, 85, 95, 110, 125, 140]:
-        c.append({"question": f"List films with a running time greater than {l} minutes.", "sql": f"SELECT title, length FROM film WHERE length > {l} ORDER BY length DESC, title;"})
-        c.append({"question": f"How many films are longer than {l} minutes?", "sql": f"SELECT COUNT(*) AS total_films FROM film WHERE length > {l};"})
-        c.append({"question": f"List films with a running time less than {l} minutes.", "sql": f"SELECT title, length FROM film WHERE length < {l} ORDER BY length ASC, title;"})
+    for length_min in [60, 75, 85, 95, 110, 125, 140]:
+        c.append({"question": f"List films with a running time greater than {length_min} minutes.", "sql": f"SELECT title, length FROM film WHERE length > {length_min} ORDER BY length DESC, title;"})
+        c.append({"question": f"How many films are longer than {length_min} minutes?", "sql": f"SELECT COUNT(*) AS total_films FROM film WHERE length > {length_min};"})
+        c.append({"question": f"List films with a running time less than {length_min} minutes.", "sql": f"SELECT title, length FROM film WHERE length < {length_min} ORDER BY length ASC, title;"})
 
     # Limits
     for k in [3, 5, 8, 10]:
@@ -56,9 +56,9 @@ def build_candidates() -> list[dict]:
         c.append({"question": f"Show the shortest film in the {cat} category.", "sql": f"SELECT f.title, f.length FROM film f JOIN film_category fc ON f.film_id = fc.film_id JOIN category c ON fc.category_id = c.category_id WHERE c.name = '{cat}' ORDER BY f.length ASC LIMIT 1;"})
 
     # --- 3. ACTORS ---
-    for l in ['A', 'B', 'C', 'D', 'E', 'G', 'H', 'J', 'K', 'L', 'M', 'P', 'R', 'S', 'T', 'W']:
-        c.append({"question": f"Find all actors whose first name starts with '{l}'.", "sql": f"SELECT first_name, last_name FROM actor WHERE first_name LIKE '{l}%' ORDER BY first_name, last_name;"})
-        c.append({"question": f"Find all actors whose last name starts with '{l}'.", "sql": f"SELECT first_name, last_name FROM actor WHERE last_name LIKE '{l}%' ORDER BY last_name, first_name;"})
+    for letter in ['A', 'B', 'C', 'D', 'E', 'G', 'H', 'J', 'K', 'L', 'M', 'P', 'R', 'S', 'T', 'W']:
+        c.append({"question": f"Find all actors whose first name starts with '{letter}'.", "sql": f"SELECT first_name, last_name FROM actor WHERE first_name LIKE '{letter}%' ORDER BY first_name, last_name;"})
+        c.append({"question": f"Find all actors whose last name starts with '{letter}'.", "sql": f"SELECT first_name, last_name FROM actor WHERE last_name LIKE '{letter}%' ORDER BY last_name, first_name;"})
 
     for n in [1, 2, 3, 4, 5]:
         c.append({"question": f"Which actors have appeared in more than {n} films?", "sql": f"SELECT a.first_name, a.last_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name HAVING COUNT(fa.film_id) > {n} ORDER BY film_count DESC, a.last_name;"})

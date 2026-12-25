@@ -130,7 +130,14 @@ def generate_plotly_fig(chart_spec: dict, rows: list[dict]) -> dict:
         values_col = chart_spec.get("values", "")
         labels = [r.get(labels_col) for r in rows]
         values = [r.get(values_col) for r in rows]
-        fig = go.Figure(go.Pie(labels=labels, values=values, textinfo='label+percent', hypertextfmt='%{label}<br>%{value}'))
+        fig = go.Figure(
+            go.Pie(
+                labels=labels,
+                values=values,
+                textinfo="label+percent",
+                hovertemplate="%{label}<br>%{value}<extra></extra>",
+            )
+        )
 
     else:
         # table (default)
@@ -149,13 +156,13 @@ def generate_plotly_fig(chart_spec: dict, rows: list[dict]) -> dict:
 
     # Common layout settings
     fig.update_layout(
-        paper_bgcolor='transparent',
-        plot_bgcolor='transparent',
-        font=dict(family='Inter, sans-serif', color='#d0d6e0', size=11),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, sans-serif", color="#d0d6e0", size=11),
         margin=dict(t=30, r=20, b=40, l=50),
-        hovermode='closest',
-        xaxis=dict(gridcolor='rgba(255, 255, 255, 0.05)', zerolinecolor='rgba(255, 255, 255, 0.1)'),
-        yaxis=dict(gridcolor='rgba(255, 255, 255, 0.05)', zerolinecolor='rgba(255, 255, 255, 0.1)')
+        hovermode="closest",
+        xaxis=dict(gridcolor="rgba(255, 255, 255, 0.05)", zerolinecolor="rgba(255, 255, 255, 0.1)"),
+        yaxis=dict(gridcolor="rgba(255, 255, 255, 0.05)", zerolinecolor="rgba(255, 255, 255, 0.1)"),
     )
 
     return fig.to_dict()

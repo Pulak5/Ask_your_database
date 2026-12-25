@@ -37,7 +37,7 @@
 - [x] **LLM Backends:** Pluggable `LLMBackend` interface with `MockBackend`, `OpenAICompatBackend`, and `BedrockBackend` via `get_backend()`.
 - [x] **Flask Application:** Endpoints `/` (UI), `/api/health`, `/api/schema`, `/api/connect`, `/api/ask` with error handling and statement timeout enforcement.
 - [x] **User Database Connection:** `/api/connect` endpoint allows connecting to arbitrary PostgreSQL databases; SQL guard validates against user-supplied schema.
-- [ ] **Streamlit UI:** (Replaced by Flask UI in `src/app/flask_app.py` with Jinja template at `src/app/templates/index.html`)
+- [x] **Web UI:** Consolidated on Flask (`src/app/flask_app.py` + `src/app/templates/index.html`); legacy Streamlit UI and duplicate FastAPI server removed.
 - [x] **Evaluator:** Execution-accuracy benchmark in `src/eval/run_eval.py` and `metrics.py` reporting overall and difficulty breakdowns.
 - [x] **Training Pipeline:** Data prep with leakage guard in `src/training/prepare_data.py`, LoRA trainer in `train_lora.py`, and adapter merge in `merge_adapter.py`.
 - [x] **Serving & Benchmarking:** `src/serving/serve_vllm.sh` and async benchmarking tool `bench_serving.py`.

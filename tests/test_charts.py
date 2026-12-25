@@ -50,3 +50,13 @@ def test_pick_chart_with_year_column_returns_line():
     rows = [{"year": 2005, "total_rentals": 400}, {"year": 2006, "total_rentals": 600}]
     result = pick_chart(columns, rows, "Rentals per year")
     assert result["type"] == "line"
+
+
+def test_generate_plotly_fig_pie_uses_hovertemplate():
+    from src.app.charts import generate_plotly_fig
+
+    spec = {"type": "pie", "labels": "rating", "values": "count"}
+    rows = [{"rating": "PG", "count": 10}, {"rating": "R", "count": 5}]
+    fig = generate_plotly_fig(spec, rows)
+    assert fig["data"][0]["type"] == "pie"
+    assert "hovertemplate" in fig["data"][0]

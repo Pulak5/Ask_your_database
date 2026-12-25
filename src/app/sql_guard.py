@@ -113,14 +113,14 @@ def guard(sql: str, known_tables: set[str] | None = None) -> GuardResult:
                     logger.warning("guard: %s", reason)
                     return GuardResult(sql=sql, blocked=True, reason=reason)
 
-    # 6. Inject / cap LIMIT
-    limit_node = statement.find(exp.Limit)
+    # 6. Inject / cap top-level LIMIT (ignore LIMIT nested inside subqueries/CTEs)
+    limit_node = statement.args.get("limit")
     if limit_node is None:
-        # No LIMIT — inject one
+        # No top-level LIMIT — inject one
         statement = statement.limit(MAX_ROWS)
         logger.debug("guard: injected LIMIT %d", MAX_ROWS)
     else:
-        # Check existing limit value
+        # Check existing top-level limit value
         limit_expr = limit_node.expression
         try:
             limit_val = int(limit_expr.name)

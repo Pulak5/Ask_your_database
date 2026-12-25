@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img" aria-labelledby="title description">
   <title id="title">QueryIQ system architecture</title>
-  <desc id="description">A user submits a question through Streamlit to the FastAPI service. The service builds a prompt, generates and validates SQL, executes it against PostgreSQL, and returns tables and charts. A separate model service can serve the Qwen LoRA adapter.</desc>
+  <desc id="description">A user submits a question through the Flask web UI to the QueryIQ application service. The service builds a prompt, generates and validates SQL, executes it against PostgreSQL, and returns tables and charts. A separate model service can serve the Qwen LoRA adapter.</desc>
   <defs>
     <linearGradient id="background" x2="1" y2="1">
       <stop stop-color="#f7fafc"/>
@@ -39,18 +39,18 @@
   <text x="68" y="243" class="detail">Asks a question</text>
   <path d="M166 269 V320" class="flow"/>
   <rect x="48" y="321" width="236" height="173" rx="14" fill="#e3f4f1" stroke="#65aaa5" stroke-width="1.5"/>
-  <text x="68" y="356" class="name">Streamlit UI</text>
+  <text x="68" y="356" class="name">Web Browser</text>
   <text x="68" y="386" class="detail">Question input</text>
   <text x="68" y="410" class="detail">Tables and charts</text>
-  <text x="68" y="467" class="small">Port 8501</text>
+  <text x="68" y="467" class="small">Port 5000</text>
   <path d="M284 391 H310 V205 H344" class="flow"/>
   <path d="M370 644 H316 V470 H284" fill="none" stroke="#087f83" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#return)"/>
 
   <!-- API processing -->
   <rect x="344" y="151" width="620" height="568" rx="18" fill="#ffffff" stroke="#9cb1c2" stroke-width="1.5"/>
   <text x="370" y="184" class="section">APPLICATION SERVICE</text>
-  <text x="370" y="217" class="name">FastAPI</text>
-  <text x="938" y="215" class="small" text-anchor="end">Port 8000</text>
+  <text x="370" y="217" class="name">Flask App</text>
+  <text x="938" y="215" class="small" text-anchor="end">Port 5000</text>
 
   <g>
     <rect x="370" y="237" width="568" height="74" rx="11" fill="#f1f6fa" stroke="#c7d6e1"/>
@@ -108,5 +108,5 @@
   <path d="M938 556 H1040" class="exchange"/>
 
   <path d="M48 744 H1392" stroke="#cedae3"/>
-  <text x="48" y="775" class="small">Docker Compose runs the UI, API and demo database. The model server can run separately.</text>
+  <text x="48" y="775" class="small">Docker Compose runs the Flask app (UI + API) and demo database. The model server can run separately.</text>
 </svg>

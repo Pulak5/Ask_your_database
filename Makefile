@@ -1,4 +1,4 @@
-.PHONY: env up down test lint eval train serve clean
+.PHONY: env install up down run test lint eval train serve clean
 
 ENV ?= .venv
 PY := $(ENV)/bin/python
@@ -16,6 +16,9 @@ up:
 
 down:
 	docker compose down -v
+
+run:
+	$(PY) -m src.app.flask_app
 
 test:
 	$(PY) -m pytest tests -q

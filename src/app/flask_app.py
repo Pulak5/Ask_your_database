@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
 
 from dotenv import load_dotenv
-load_dotenv()
-
 from flask import Flask, jsonify, render_template, request
+from werkzeug.exceptions import HTTPException
 
 from .charts import generate_plotly_fig, pick_chart
 from .database import execute_query, get_admin_conn_url, get_readonly_conn_url
@@ -17,10 +15,50 @@ from .prompts import FEW_SHOT_EXAMPLES, build_prompt
 from .schema import get_known_tables, get_schema_text
 from .sql_guard import guard
 
+load_dotenv()
+
 app = Flask(__name__, template_folder="templates")
 
-# Store user connection URLs per session (simple in-memory; use Redis/DB in production)
-user_connections: dict[str, str] = {}
+FALLBACK_TABLES = [
+    "country", "city", "address", "customer", "language",
+    "category", "film", "film_category", "actor", "film_actor",
+    "store", "staff", "inventory", "rental", "payment",
+]
+
+
+def _get_backend_model(backend: object) -> str:
+    """Return the configured primary model name without exposing secrets."""
+    primary = getattr(backend, "primary_model", None)
+    if isinstance(primary, str) and primary:
+        return primary
+    model_id = getattr(backend, "model_id", None) or getattr(backend, "_model_id", None)
+    if isinstance(model_id, str) and model_id:
+        return model_id
+    return getattr(backend, "name", "unknown")
+
+
+@app.errorhandler(HTTPException)
+def handle_http_exception(exc: HTTPException):
+    if request.path.startswith("/api/"):
+        return jsonify({"detail": exc.description or exc.name}), exc.code or 500
+    return exc
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(exc: Exception):
+    if request.path.startswith("/api/"):
+        return jsonify({"detail": f"Internal server error: {exc}"}), 500
+    raise exc
+
+
+def _parse_json_body() -> dict | None:
+    """Safely parse a JSON request body, returning None if malformed."""
+    data = request.get_json(silent=True)
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
 
 
 @app.route("/")
@@ -28,9 +66,11 @@ def index():
     try:
         backend = get_backend()
         backend_name = backend.name
+        model_name = _get_backend_model(backend)
     except Exception as exc:
         backend_name = f"Offline / Error: {exc}"
-    return render_template("index.html", backend_name=backend_name)
+        model_name = "offline"
+    return render_template("index.html", backend_name=backend_name, model_name=model_name)
 
 
 @app.route("/api/health")
@@ -38,9 +78,11 @@ def health():
     try:
         backend = get_backend()
         backend_name = backend.name
+        model_name = _get_backend_model(backend)
     except Exception as exc:
         backend_name = f"error: {exc}"
-    return jsonify({"status": "ok", "backend": backend_name})
+        model_name = None
+    return jsonify({"status": "ok", "backend": backend_name, "model": model_name})
 
 
 @app.route("/api/schema")
@@ -51,11 +93,7 @@ def schema():
         tables = sorted(list(get_known_tables(admin_url)))
     except Exception:
         schema_text = "Schema introspection unavailable (database offline)"
-        tables = [
-            "country", "city", "address", "customer", "language",
-            "category", "film", "film_category", "actor", "film_actor",
-            "store", "staff", "inventory", "rental", "payment"
-        ]
+        tables = list(FALLBACK_TABLES)
     return jsonify({"schema_text": schema_text, "tables": tables})
 
 
@@ -66,74 +104,70 @@ def connect():
     Expected JSON body: { conn_url: "postgresql://user:pass@host:port/db" }
     Returns: { success: bool, reason: str | None, tables: list[str] | None, schema_text: str | None }
     """
-    data = request.get_json(force=True) or {}
-    conn_url = data.get("conn_url")
+    data = _parse_json_body()
+    if data is None:
+        return jsonify({"success": False, "reason": "Invalid JSON body"}), 400
+
+    conn_url = (data.get("conn_url") or "").strip()
     if not conn_url:
         return jsonify({"success": False, "reason": "No connection URL provided"}), 400
 
     try:
         import psycopg
-        from psycopg.rows import dict_row
 
-        # Test connection with a simple query
         with psycopg.connect(conn_url, connect_timeout=3) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
-                # Introspect tables
-                cur.execute("""
-                    SELECT table_name
-                    FROM information_schema.columns
-                    WHERE table_schema = 'public'
-                    GROUP BY table_name
-                    ORDER BY table_name
-                """)
-                tables = [row[0] for row in cur.fetchall()]
-
-                # Get schema text
                 cur.execute("""
                     SELECT table_name, column_name
                     FROM information_schema.columns
                     WHERE table_schema = 'public'
                     ORDER BY table_name, ordinal_position
                 """)
-                schema_lines: list[str] = []
-                current_table = None
-                for row in cur.fetchall():
-                    table_name = row[0]
-                    column_name = row[1]
-                    if table_name != current_table:
-                        if current_table is not None:
-                            schema_lines.append("")  # separator
-                        schema_lines.append(f"Table: {table_name}")
-                        current_table = table_name
-                    schema_lines.append(f"  Columns: {column_name}")
+                schema_map: dict[str, list[str]] = {}
+                for table_name, column_name in cur.fetchall():
+                    schema_map.setdefault(table_name, []).append(column_name)
 
-                schema_text = "\n".join(schema_lines) if schema_lines else ""
+        tables = sorted(schema_map.keys())
+        schema_lines: list[str] = []
+        for table_name in tables:
+            cols = ", ".join(schema_map[table_name])
+            schema_lines.append(f"Table: {table_name}")
+            schema_lines.append(f"  Columns: {cols}")
+        schema_text = "\n".join(schema_lines)
 
         return jsonify({
             "success": True,
             "reason": None,
             "tables": tables,
-            "schema_text": schema_text
+            "schema_text": schema_text,
         })
-    except Exception as e:
-        return jsonify({"success": False, "reason": str(e)}), 400
+    except Exception as exc:
+        return jsonify({"success": False, "reason": str(exc)}), 400
 
 
 @app.route("/api/ask", methods=["POST"])
 def ask():
     start_time = time.perf_counter()
-    data = request.get_json(force=True) or {}
-    question = data.get("question", "").strip()
-    few_shot = data.get("few_shot", False)
+    data = _parse_json_body()
+    if data is None:
+        return jsonify({"detail": "Invalid JSON request body"}), 400
+
+    question = (data.get("question") or "").strip()
+    few_shot = bool(data.get("few_shot", False))
 
     if not question:
         return jsonify({"detail": "Question is required"}), 400
 
-    backend = get_backend()
+    try:
+        backend = get_backend()
+    except Exception as exc:
+        return jsonify({"detail": f"LLM backend configuration error: {exc}"}), 500
 
-    # Determine which DB to use: user connection from query param or session, otherwise default
-    conn_url = data.get("conn_url") or user_connections.get("current") if isinstance(user_connections.get("current"), str) else None
+    configured_model = _get_backend_model(backend)
+
+    # Determine which DB to use: user-supplied connection URL or default
+    conn_url = (data.get("conn_url") or "").strip() or None
 
     # Introspect or use fallback tables
     try:
@@ -146,11 +180,7 @@ def ask():
             known_tables = get_known_tables(admin_url)
     except Exception:
         schema_text = "DVD rental database schema"
-        known_tables = {
-            "country", "city", "address", "customer", "language",
-            "category", "film", "film_category", "actor", "film_actor",
-            "store", "staff", "inventory", "rental", "payment"
-        }
+        known_tables = set(FALLBACK_TABLES)
 
     # 1. Build prompt
     examples = FEW_SHOT_EXAMPLES if few_shot else None
@@ -160,8 +190,11 @@ def ask():
     try:
         llm_response = backend.generate_sql(prompt)
         generated_sql = llm_response.sql
+        model_used = llm_response.model_id or configured_model
     except Exception as exc:
         return jsonify({"detail": f"LLM generation failed: {exc}"}), 500
+
+    fallback_used = bool(configured_model and model_used and model_used != configured_model)
 
     # 3. Safety Guard
     guard_result = guard(generated_sql, known_tables)
@@ -172,7 +205,8 @@ def ask():
 
     # 4. Execute query
     timeout_sec = int(os.getenv("QUERY_TIMEOUT_SECONDS", "5"))
-    conn_url = conn_url or user_connections.get("current") or get_readonly_conn_url()
+    if not conn_url:
+        conn_url = get_readonly_conn_url()
 
     try:
         columns, rows = execute_query(safe_sql, conn_url, timeout_seconds=timeout_sec)
@@ -198,6 +232,8 @@ def ask():
         "plotly_fig": plotly_fig,
         "latency_ms": latency_ms,
         "backend": backend.name,
+        "model_used": model_used,
+        "fallback_used": fallback_used,
         "blocked": False,
         "block_reason": None,
     })
@@ -205,4 +241,5 @@ def ask():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "5000"))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    debug = os.getenv("FLASK_DEBUG", "0") == "1"
+    app.run(host="0.0.0.0", port=port, debug=debug)

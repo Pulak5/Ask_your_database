@@ -14,10 +14,10 @@ import random
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from datasets import load_dataset
 import psycopg
-from psycopg.rows import dict_row
 import sqlglot
+from datasets import load_dataset
+from psycopg.rows import dict_row
 from sqlglot import exp
 
 random.seed(42)

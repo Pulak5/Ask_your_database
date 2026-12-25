@@ -33,10 +33,10 @@
 
 ### 3. Let users connect their own databases
 
-- Add a database connection form with supported database types, host, port, database, username, and password fields.
-- Validate the connection and show schema details before accepting questions.
-- Store credentials outside source control and use read-only database permissions for query execution.
-- Keep SQL validation, table/column checks, and query timeouts active for every connection.
+- [x] Database connection modal with host, port, database, username, and password fields (`/api/connect`).
+- [x] Validate the connection and show detected schema tables before accepting questions.
+- [x] Keep credentials out of source control and out of server-side global state.
+- [x] Keep SQL validation, table/column checks, and query timeouts active for every connection.
 
 **Done when:** a user can connect a supported database from the app without editing code, inspect the detected schema, and ask questions safely.
 

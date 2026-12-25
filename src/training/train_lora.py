@@ -12,7 +12,7 @@ import json
 import os
 import platform
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -261,7 +261,7 @@ def main():
     except (OSError, subprocess.CalledProcessError):
         git_commit = None
     run_metadata = {
-        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "completed_at_utc": datetime.now(UTC).isoformat(),
         "base_model": model_name,
         "run_type": "4-bit QLoRA" if load_in_4bit else "LoRA",
         "train_examples": len(dataset["train"]),

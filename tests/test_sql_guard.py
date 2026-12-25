@@ -262,3 +262,10 @@ def test_insert_case_insensitive():
 def test_safe_query_returns_guard_result_type():
     r = guard("SELECT film_id FROM film", known_tables={"film"})
     assert isinstance(r, GuardResult)
+
+
+def test_guard_injects_top_level_limit_with_subquery_limit():
+    sql = "SELECT title FROM film WHERE film_id IN (SELECT film_id FROM film LIMIT 5)"
+    result = guard(sql, {"film"})
+    assert not result.blocked
+    assert "LIMIT 1000" in result.sql.upper()
