@@ -2,6 +2,8 @@
 
 Natural-language to read-only PostgreSQL analytics workbench with multi-LLM failover, AST-based SQL safety, interactive Plotly charts, and QLoRA fine-tuning/evaluation tooling.
 
+**Live Demo:** [https://ask-your-database-q9k1.onrender.com](https://ask-your-database-q9k1.onrender.com)
+
 [![CI](https://github.com/Pulak5/Ask_your_database/actions/workflows/ci.yml/badge.svg)](https://github.com/Pulak5/Ask_your_database/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.0%2B-000000?logo=flask&logoColor=white)
@@ -28,7 +30,7 @@ Natural-language to read-only PostgreSQL analytics workbench with multi-LLM fail
 
 ## Architecture
 
-![QueryIQ system architecture](docs/images/queryiq-system-architecture.svg)
+![QueryIQ System Architecture](docs\images\queryiq-system-architecture.png)
 
 A single **Flask** application (port `5000`) serves both the web UI and JSON API (`/api/*`). Each question flows through: schema introspection (cached) → prompt builder (`src/app/prompts.py`) → LLM backend (with failover) → SQL guard (`src/app/sql_guard.py`) → read-only PostgreSQL execution → chart spec + Plotly figure generation (`src/app/charts.py`).
 
@@ -97,6 +99,25 @@ LLM_BACKEND=mock python -m src.app.flask_app
 
 ---
 
+## How to Connect Your Own Database
+
+- **Option 1 — Local PostgreSQL (Recommended for private DBs):** Run QueryIQ locally with Docker Compose (`docker compose up -d --build`) or hybrid dev (Docker Postgres on `localhost:5432` + `python -m src.app.flask_app` on `http://localhost:5000`). A cloud-hosted server cannot reach `localhost:5432` on your laptop.
+- **Option 2 — Cloud PostgreSQL (Neon, Supabase, RDS, Railway):** Open the **Connect** modal in the UI, enter the public host, port, database name, and **read-only** credentials (SSL enabled). For Neon, update `data/demo_db/roles.sql` to grant `CONNECT ON DATABASE neondb TO app_readonly;` (or your actual Neon database name) instead of `ask_your_db`.
+- **Option 3 — Local Postgres from the Hosted Site (TCP Tunnel):** Forward local port `5432` through a TCP tunnel (e.g., `ngrok tcp 5432`), then paste the generated tunnel host and port into the **Connect** modal using a read-only user with a strong password.
+
+---
+
+## 1 Free Question + Bring Your Own Gemini API Key (BYOK)
+
+The hosted demo gives each visitor **1 free question** on the server's `GEMINI_API_KEY` (controlled by `FREE_QUESTIONS_LIMIT`, tracked via signed HTTP-only cookie + per-IP counter; transient errors never burn your free question). To keep querying after that:
+
+1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Go to **Dashboard → API Keys** and click **Create API key** (no credit card required for the free tier).
+3. Copy the key and click the **API Key** pill in the QueryIQ top navbar.
+4. Paste your key, optionally click **Test Key**, then click **Save & Use Key**. Your key stays in your browser and is only sent in the `X-Gemini-Api-Key` request header—QueryIQ never saves or logs it.
+
+---
+
 ## Configuration
 
 All runtime settings are configured via environment variables (see [.env.example](.env.example)):
@@ -115,6 +136,10 @@ All runtime settings are configured via environment variables (see [.env.example
 | `APP_READONLY_PASSWORD` | `app_readonly_password` | Read-only role password |
 | `APP_PORT` | `5000` | Exposed application port |
 | `QUERY_TIMEOUT_SECONDS` | `5` | Per-query `SET LOCAL statement_timeout` |
+| `FREE_QUESTIONS_LIMIT` | `1` | Host-key free questions per visitor (`0` = BYOK only, `-1` = unlimited) |
+| `FLASK_SECRET_KEY` | *(random at startup)* | Fixed secret for signed session cookies in production |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `12` | PostgreSQL connect timeout (covers Neon scale-to-zero wake-up) |
+| `ALLOW_CUSTOM_DB` | `true` | Enable or disable custom DB connections via `/api/connect` |
 | `OPENAI_COMPAT_BASE_URL` | `http://host.docker.internal:8080/v1` | OpenAI-compatible/vLLM endpoint |
 | `OPENAI_COMPAT_MODEL` | `queryiq-sql` | Served model name |
 | `AWS_REGION` / `BEDROCK_MODEL_ID` | `us-east-1` / — | Optional AWS Bedrock configuration |
@@ -129,7 +154,8 @@ All runtime settings are configured via environment variables (see [.env.example
 | `GET` | `/api/health` | Returns `{"status": "ok", "backend": ..., "model": ...}` (no secrets) |
 | `GET` | `/api/schema` | Returns introspected `tables` and formatted `schema_text` (cached) |
 | `POST` | `/api/connect` | Body: `{"conn_url": "postgresql://..."}`. Validates connection & returns `success`, `tables`, `schema_text` |
-| `POST` | `/api/ask` | Body: `{"question": "...", "few_shot": false, "conn_url": null}`. Returns `sql`, `columns`, `rows`, `chart`, `plotly_fig`, `latency_ms`, `backend`, `model_used`, `fallback_used` |
+| `POST` | `/api/verify-key` | Header: `X-Gemini-Api-Key`. Validates a visitor's Gemini key without storing or logging it |
+| `POST` | `/api/ask` | Body: `{"question": "...", "few_shot": false, "conn_url": null}`. Returns `sql`, `columns`, `rows`, `chart`, `plotly_fig`, `latency_ms`, `backend`, `model_used`, `fallback_used`, `free_questions_limit`, `free_questions_remaining`, `using_custom_key` |
 
 All `/api/*` errors return structured JSON (`{"detail": "..."}` or `{"success": false, "reason": "..."}`).
 
@@ -218,14 +244,16 @@ python -m src.serving.bench_serving --help
 
 ---
 
-## Testing & CI
+## CI/CD Workflow (GitHub Actions → Render)
 
 ```bash
 python -m ruff check src tests
 python -m pytest tests -q --tb=short
 ```
 
-`.github/workflows/ci.yml` starts PostgreSQL 16, installs `.[dev]`, runs `ruff check src tests`, seeds the demo database, runs `pytest tests -q --tb=short`, and builds the Docker image.
+`.github/workflows/ci.yml` runs on pushes to `main`/`develop` and pull requests to `main`:
+1. **`lint-test` job:** Starts PostgreSQL 16, installs `.[dev]`, runs `ruff check src tests`, seeds the demo database, runs `pytest tests -q --tb=short`, and builds the Docker image.
+2. **`deploy` job (`main` pushes only):** Calls `POST $RENDER_DEPLOY_HOOK_URL` (GitHub Actions secret) to automatically redeploy on Render after green CI. If the secret is unset (e.g., forks/PRs), the step skips cleanly.
 
 ---
 
